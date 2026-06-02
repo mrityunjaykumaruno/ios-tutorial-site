@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 6 — Testing Basics | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="6">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 6 — Testing Basics</span>
+  <div class="topbar-nav">
+    <a href="phase5.html" class="btn btn-outline btn-sm">← Phase 5 — Networking, Persistence &amp; Concurrency</a>
+    <a href="phase7.html" class="btn btn-sm">Phase 7 — App Submission →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>6</span> — Testing Basics</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 1 week</span>
+    <span class="meta-chip"><strong>Goal:</strong> Unit tests for logic, network layer tests, UI test flows</span>
+    <span class="meta-chip"><strong>Focus:</strong> XCTest, Swift Testing, URLProtocol, XCUITest</span>
+  </div>
+</div>
+
+<!-- 6.1 XCTest and Swift Testing -->
+<h2>Module 6.1 — XCTest and Swift Testing</h2>
+
+<h3>Two Testing Frameworks</h3>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>XCTest (older)</th><th>Swift Testing (iOS 16+)</th></tr></thead>
+<tbody>
+<tr><td>Test marker</td><td><code>func testXxx()</code> naming</td><td><code>@Test</code> attribute</td></tr>
+<tr><td>Assertion</td><td><code>XCTAssertEqual(a, b)</code></td><td><code>#expect(a == b)</code></td></tr>
+<tr><td>Throws check</td><td><code>XCTAssertThrowsError</code></td><td><code>#expect(throws:)</code></td></tr>
+<tr><td>Setup</td><td><code>setUp()</code> / <code>setUpWithError()</code></td><td><code>init()</code></td></tr>
+<tr><td>Teardown</td><td><code>tearDown()</code></td><td><code>deinit</code></td></tr>
+<tr><td>Groups</td><td>Subclasses of <code>XCTestCase</code></td><td><code>@Suite</code> struct</td></tr>
+<tr><td>Parameterized</td><td>Not natively supported</td><td><code>@Test(arguments:)</code></td></tr>
+<tr><td>Async</td><td><code>func testXxx() async</code></td><td><code>@Test func name() async</code></td></tr>
+</tbody></table></div>
+<div class="callout callout-tip">Prefer <strong>Swift Testing</strong> for new tests. You'll encounter XCTest in existing codebases — know both.</div>
+
+<h3>XCTest Example</h3>
+<pre><code>import XCTest
+@testable import MyApp   // gives access to internal members
+
+final class UserServiceTests: XCTestCase {
+    var sut: UserService!   // sut = system under test
+
+    override func setUp() {
+        super.setUp()
+        sut = UserService(networkClient: MockNetworkClient())
+    }
+
+    override func tearDown() {
+        sut = nil
+        super.tearDown()
+    }
+
+    func test_fetchUser_whenResponseIsValid_returnsUser() async throws {
+        // Arrange
+        let expectedUser = User(id: "1", name: "Alice")
+        MockNetworkClient.stubbedResult = expectedUser
+
+        // Act
+        let user = try await sut.fetchUser(id: "1")
+
+        // Assert
+        XCTAssertEqual(user.name, "Alice")
+        XCTAssertEqual(user.id, "1")
+    }
+
+    func test_fetchUser_whenNetworkFails_throwsError() async {
+        MockNetworkClient.shouldThrow = true
+
+        await XCTAssertThrowsError(
+            try await sut.fetchUser(id: "1")
+        ) { error in
+            XCTAssertEqual(error as? NetworkError, .networkUnavailable)
+        }
+    }
+}</code></pre>
+
+<h3>Swift Testing Example</h3>
+<pre><code>import Testing
+@testable import MyApp
+
+@Suite("UserService")
+struct UserServiceTests {
+    var sut: UserService
+    let fakeNetwork: FakeNetworkClient
+
+    init() {
+        fakeNetwork = FakeNetworkClient()
+        sut = UserService(networkClient: fakeNetwork)
+    }
+
+    @Test("Returns user when response is valid")
+    func fetchUserSuccess() async throws {
+        fakeNetwork.stubbedUser = User(id: "1", name: "Alice")
+
+        let user = try await sut.fetchUser(id: "1")
+
+        #expect(user.name == "Alice")
+        #expect(user.id == "1")
+    }
+
+    @Test("Throws error when network fails")
+    func fetchUserNetworkFailure() async {
+        fakeNetwork.shouldThrow = true
+        await #expect(throws: NetworkError.networkUnavailable) {
+            try await sut.fetchUser(id: "1")
+        }
+    }
+
+    // Parameterized — runs once per argument
+    @Test("Empty or whitespace query returns idle", arguments: ["", "  ", "  \n  "])
+    func emptyQueryReturnsIdle(query: String) async {
+        let vm = SearchViewModel(service: fakeNetwork)
+        await vm.search(query: query)
+        #expect(vm.state == .idle)
+    }
+}</code></pre>
+
+<h3>XCTest Assertion Reference</h3>
+<pre><code>XCTAssertEqual(a, b)           // a == b
+XCTAssertNotEqual(a, b)        // a != b
+XCTAssertNil(value)            // value == nil
+XCTAssertNotNil(value)         // value != nil
+XCTAssertTrue(condition)       // condition == true
+XCTAssertFalse(condition)      // condition == false
+XCTAssertGreaterThan(a, b)     // a > b
+XCTAssertThrowsError(try expr) // expr throws
+XCTAssertNoThrow(try expr)     // expr does NOT throw
+XCTFail("reason")              // force fail — used in guard-like situations</code></pre>
+
+<h3>Test Naming Convention</h3>
+<pre><code>// Pattern: test_methodName_whenCondition_expectedResult
+func test_search_whenQueryIsEmpty_doesNotCallService() { }
+func test_search_whenNetworkFails_stateIsError() { }
+func test_search_whenResponseHasResults_stateIsLoaded() { }
+func test_login_whenCredentialsAreInvalid_returnsAuthError() { }</code></pre>
+<p>This makes test failure messages self-documenting — you know exactly what broke without reading the test body.</p>
+
+<h3>Test Doubles — Terminology</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Type</th><th>Description</th><th>When to use</th></tr></thead>
+<tbody>
+<tr><td><strong>Dummy</strong></td><td>Passed but never used</td><td>Fill required parameters you don't care about</td></tr>
+<tr><td><strong>Stub</strong></td><td>Returns canned answers</td><td>Test specific return values</td></tr>
+<tr><td><strong>Fake</strong></td><td>Simplified working implementation</td><td>In-memory database, simple service replacement</td></tr>
+<tr><td><strong>Spy</strong></td><td>Records calls for later assertion</td><td>Verify a method was called with specific args</td></tr>
+<tr><td><strong>Mock</strong></td><td>Pre-programmed with expected calls</td><td>Avoid — prefer fakes in Swift</td></tr>
+</tbody></table></div>
+<div class="callout callout-warn"><strong>Why avoid mocking frameworks:</strong> Swift mocking frameworks (Cuckoo, Mockingbird) require code generation — another build step and versioning problems. Generated code is hard to debug. They force you to mock every interaction, creating brittle tests. Protocol-based fakes are plain Swift, debuggable, and force better API design.</div>
+
+<hr/>
+
+<!-- 6.2 What to Test -->
+<h2>Module 6.2 — What and How to Test</h2>
+
+<h3>The Test Pyramid</h3>
+<pre><code>         △
+        / \
+       /UI \          — Fewest. Slow, brittle. Only critical flows.
+      /─────\
+     /Integr-\        — Some. Test multiple layers together.
+    /─────────\
+   /Unit Tests \      — Most. Fast, isolated, comprehensive.
+  ─────────────────</code></pre>
+
+<h3>What to Test</h3>
+<h4>Unit tests — test these</h4>
+<ul>
+<li>ViewModel state transitions (all paths through the state machine)</li>
+<li>Data transformation functions (formatting, sorting, filtering)</li>
+<li>Business rules (validation logic, calculations)</li>
+<li>Error mapping (service errors → user-facing messages)</li>
+<li>Codable encoding/decoding of model types</li>
+</ul>
+
+<h4>Integration tests — test these</h4>
+<ul>
+<li>Network layer against a <code>URLProtocol</code> stub</li>
+<li>SwiftData read/write operations against an in-memory store</li>
+<li>Service + ViewModel working together</li>
+</ul>
+
+<h4>UI tests (XCUITest) — test these</h4>
+<ul>
+<li>Critical user journeys: login, checkout, key feature flows</li>
+<li>Accessibility — VoiceOver label presence</li>
+</ul>
+
+<h4>Do NOT test</h4>
+<ul>
+<li>SwiftUI view layout (brittle, changes frequently)</li>
+<li>Apple framework behavior (<code>URLSession</code>, <code>JSONDecoder</code> internals)</li>
+<li>Third-party library behavior</li>
+<li>Private methods directly — test through the public interface</li>
+</ul>
+
+<h3>Test Coverage in Xcode</h3>
+<p>Enable coverage: <strong>Edit Scheme → Test → Code Coverage → Gather coverage</strong>. After running tests, click the source file in the editor — red lines show untested code.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Layer</th><th>Coverage target</th></tr></thead>
+<tbody>
+<tr><td>ViewModel business logic</td><td>Aim for <strong>90–100%</strong></td></tr>
+<tr><td>Service layer</td><td><strong>80%+</strong></td></tr>
+<tr><td>UI code</td><td>Coverage is less meaningful — focus on critical path UI tests</td></tr>
+</tbody></table></div>
+
+<hr/>
+
+<!-- 6.3 Async Testing -->
+<h2>Module 6.3 — Testing Async Code</h2>
+
+<h3>Async Test Functions</h3>
+<pre><code>// XCTest — mark test async throws
+func test_loadUsers_returnsExpectedCount() async throws {
+    let vm = UserListViewModel(service: fakeService)
+    await vm.loadUsers()
+    XCTAssertEqual(vm.users.count, 3)
+}
+
+// Swift Testing — same approach
+@Test func loadUsersReturnsExpectedCount() async throws {
+    let vm = UserListViewModel(service: FakeUserService(stubbedUsers: User.samples))
+    await vm.loadUsers()
+    #expect(vm.users.count == 3)
+}</code></pre>
+
+<h3>Testing <code>@MainActor</code> Code</h3>
+<pre><code>@MainActor
+final class SearchViewModelTests: XCTestCase {
+    // Marking the test class @MainActor lets you call @MainActor
+    // ViewModel methods directly without extra await hops
+    func test_search_setsLoadingState() async {
+        let vm = SearchViewModel(service: SlowFakeService())
+        let loadTask = Task { await vm.search(query: "swift") }
+        // At this point, isLoading should be true
+        XCTAssertTrue(vm.isLoading)
+        await loadTask.value
+    }
+}</code></pre>
+
+<h3>Legacy: XCTest Expectations (callback-based code)</h3>
+<p>For code that uses callbacks instead of <code>async/await</code>:</p>
+<pre><code>func test_callbackBasedFetch_returnsUser() {
+    let expectation = expectation(description: "fetch completes")
+
+    service.fetchUser(id: "1") { user in
+        XCTAssertEqual(user?.name, "Alice")
+        expectation.fulfill()
+    }
+
+    waitForExpectations(timeout: 5)   // test fails if not fulfilled in 5s
+}</code></pre>
+
+<hr/>
+
+<!-- 6.4 Network Layer Testing -->
+<h2>Module 6.4 — Testing the Network Layer</h2>
+
+<h3><code>URLProtocol</code> Subclass — Intercept All Requests</h3>
+<pre><code>// Intercepts URLSession requests — no real network calls leave the process
+final class MockURLProtocol: URLProtocol {
+    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = MockURLProtocol.requestHandler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+// Helper — URLSession configured to use MockURLProtocol
+extension URLSession {
+    static var mock: URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        return URLSession(configuration: config)
+    }
+}</code></pre>
+
+<h3>Writing Network Tests</h3>
+<pre><code>final class NetworkClientTests: XCTestCase {
+    var sut: NetworkClient!
+
+    override func setUp() {
+        sut = NetworkClient(session: .mock)   // ← mock session, not .shared
+    }
+
+    func makeResponse(statusCode: Int) -> HTTPURLResponse {
+        HTTPURLResponse(
+            url: URL(string: "https://api.github.com")!,
+            statusCode: statusCode,
+            httpVersion: nil,
+            headerFields: nil
+        )!
+    }
+
+    func test_fetch_whenResponseIs200_decodesSuccessfully() async throws {
+        let json = """
+        { "id": 1, "name": "swift", "stargazers_count": 100,
+          "description": "The Swift Programming Language",
+          "owner": { "login": "apple", "avatar_url": "https://example.com/avatar.png" } }
+        """.data(using: .utf8)!
+
+        MockURLProtocol.requestHandler = { _ in (self.makeResponse(statusCode: 200), json) }
+
+        let repo: Repository = try await sut.fetch(
+            URLRequest(url: URL(string: "https://api.github.com/repos/apple/swift")!)
+        )
+        XCTAssertEqual(repo.name, "swift")
+        XCTAssertEqual(repo.starCount, 100)
+    }
+
+    func test_fetch_whenResponseIs404_throwsHTTPError() async {
+        MockURLProtocol.requestHandler = { _ in (self.makeResponse(statusCode: 404), Data()) }
+
+        await #expect(throws: NetworkError.self) {
+            let _: Repository = try await self.sut.fetch(
+                URLRequest(url: URL(string: "https://api.github.com/repos/notfound")!)
+            )
+        }
+    }
+
+    func test_fetch_whenJSONIsMalformed_throwsDecodingError() async {
+        MockURLProtocol.requestHandler = { _ in
+            (self.makeResponse(statusCode: 200), "not json".data(using: .utf8)!)
+        }
+
+        await #expect(throws: NetworkError.self) {
+            let _: Repository = try await self.sut.fetch(
+                URLRequest(url: URL(string: "https://api.github.com/repos/apple/swift")!)
+            )
+        }
+    }
+
+    func test_fetch_whenNetworkIsUnavailable_throwsNetworkUnavailable() async {
+        MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
+
+        await #expect(throws: NetworkError.networkUnavailable) {
+            let _: Repository = try await self.sut.fetch(
+                URLRequest(url: URL(string: "https://api.github.com")!)
+            )
+        }
+    }
+}</code></pre>
+
+<hr/>
+
+<!-- 6.5 XCUITest -->
+<h2>Module 6.5 — UI Testing with XCUITest</h2>
+
+<h3>Setup</h3>
+<pre><code>final class SearchFlowUITests: XCTestCase {
+    var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false   // stop on first failure
+        app = XCUIApplication()
+        app.launchArguments = ["--uitesting"]          // flag app to use fake data
+        app.launchEnvironment = ["API_URL": "http://localhost:8080"]
+        app.launch()
+    }
+}</code></pre>
+
+<h3>Finding and Interacting with Elements</h3>
+<pre><code>// Find elements
+let searchField = app.textFields["Search repositories"]  // by accessibility label
+let searchButton = app.buttons["Search"]
+let firstCell = app.cells.element(boundBy: 0)            // by index
+
+// Interact
+searchField.tap()
+searchField.typeText("swift")
+app.keyboards.buttons["Search"].tap()   // dismiss keyboard and search
+firstCell.tap()
+
+// Scroll
+app.swipeUp()
+app.tables.swipeDown()
+
+// Wait for async updates
+XCTAssertTrue(firstCell.waitForExistence(timeout: 5))</code></pre>
+
+<h3>Complete UI Test Flow</h3>
+<pre><code>func test_searchFlow_findsAndDisplaysResults() throws {
+    // Given: Search screen is visible
+    let searchField = app.textFields["Search repositories"]
+    XCTAssertTrue(searchField.exists)
+
+    // When: User searches for "swift"
+    searchField.tap()
+    searchField.typeText("swift")
+    app.buttons["Search"].tap()
+
+    // Then: Results appear (wait for async load)
+    let firstResult = app.cells.firstMatch
+    XCTAssertTrue(firstResult.waitForExistence(timeout: 5))
+
+    // When: User taps first result
+    firstResult.tap()
+
+    // Then: Detail screen appears
+    let detailTitle = app.navigationBars.staticTexts.firstMatch
+    XCTAssertTrue(detailTitle.waitForExistence(timeout: 3))
+}</code></pre>
+
+<h3>Accessibility Identifiers vs Labels</h3>
+<p>For robust UI tests, use <code>.accessibilityIdentifier</code> (not visible to users) instead of accessibility labels, which can change with localization:</p>
+<pre><code>// In your SwiftUI view
+TextField("Search repositories", text: $query)
+    .accessibilityIdentifier("searchField")   // stable — for UI tests only
+
+// In your UI test
+let searchField = app.textFields["searchField"]</code></pre>
+
+<hr/>
+
+<!-- Mini-project -->
+<div class="mini-project">
+<h4>Phase 6 Mini-Project: Test Coverage Sprint</h4>
+<ol>
+<li>Write tests achieving <strong>100% coverage</strong> of <code>RepositorySearchViewModel</code> state transitions (idle → loading → loaded / error → retry)</li>
+<li>Network layer tests using <code>MockURLProtocol</code>: happy path, 404, 500, network unavailable, malformed JSON</li>
+<li>One <code>XCUITest</code> covering the search → results → detail navigation flow</li>
+<li>Run <code>xcodebuild test</code> from Terminal — all tests green</li>
+<li>Generate a coverage report (Xcode → Product → Test → Coverage)</li>
+</ol>
+</div>
+
+<div class="bottom-nav">
+  <a href="phase5.html" class="btn btn-outline">← Phase 5 — Networking, Persistence &amp; Concurrency</a>
+  <a href="phase7.html" class="btn">Phase 7 — App Submission →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 6 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 0 — Environment Setup | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="0">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 0 — Environment Setup</span>
+  <div class="topbar-nav">
+    <a href="phase1.html" class="btn btn-sm">Phase 1 — Swift Language Fundamentals →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>0</span> — Environment Setup</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 3–5 days</span>
+    <span class="meta-chip"><strong>Prerequisite:</strong> Mac with macOS 14+</span>
+    <span class="meta-chip"><strong>Goal:</strong> Working iOS dev environment before writing a line of production code</span>
+  </div>
+</div>
+
+<!-- 1. Xcode Installation -->
+<h2>1. Xcode Installation and IDE Layout</h2>
+
+<h3>Installation</h3>
+<p>Download Xcode exclusively from the Mac App Store or <strong>developer.apple.com/xcode</strong>. Never install from third-party sources.</p>
+<p>After installation, install command-line tools and verify:</p>
+<pre><code>xcode-select --install
+
+# Verify
+xcodebuild -version
+swift --version</code></pre>
+
+<h3>IDE Layout</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Panel</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td>Navigator (left sidebar)</td><td>Browse files, search, git changes</td></tr>
+<tr><td>Editor area (center)</td><td>Write code</td></tr>
+<tr><td>Minimap + Document outline</td><td>Navigate within a file</td></tr>
+<tr><td>Debug area (bottom)</td><td>Console output, variable inspection</td></tr>
+<tr><td>Issue navigator</td><td>Compiler warnings and errors</td></tr>
+<tr><td>Report navigator</td><td>Build logs</td></tr>
+<tr><td>Xcode → Settings (⌘,)</td><td>IDE preferences</td></tr>
+</tbody></table></div>
+
+<h3>Navigator Tabs (left sidebar)</h3>
+<ul>
+<li><strong>Project navigator</strong> — file tree (⌘1)</li>
+<li><strong>Source control navigator</strong> — git changes (⌘2)</li>
+<li><strong>Find navigator</strong> — search results (⌘3)</li>
+<li><strong>Issue navigator</strong> — errors and warnings (⌘4)</li>
+<li><strong>Test navigator</strong> — test results (⌘5)</li>
+<li><strong>Debug navigator</strong> — memory/CPU during debug run</li>
+<li><strong>Breakpoint navigator</strong> — all breakpoints</li>
+<li><strong>Report navigator</strong> — build/test history</li>
+</ul>
+
+<h3>Key Shortcuts</h3>
+<pre><code>⌘B        — Build
+⌘R        — Run
+⌘U        — Run tests
+⌘⇧F      — Find in project
+⌘⇧O      — Open quickly (jump to any file or symbol)
+⌘⇧J      — Reveal file in navigator
+⌃⌘↑/↓   — Switch between file and its header</code></pre>
+
+<hr/>
+
+<!-- 2. Simulator vs Device -->
+<h2>2. Simulator vs Physical Device</h2>
+
+<h3>iOS Simulator</h3>
+<ul>
+<li>Runs as a macOS app — uses Mac's CPU, not ARM</li>
+<li>Fast to launch, easy to switch between device types</li>
+<li><strong>Cannot simulate:</strong> Push notifications (limited), Bluetooth, NFC, Face ID (limited), accelerometer/gyroscope, camera (use simulated images), ARKit, background location</li>
+<li>No performance profiling — Mac CPU ≠ device CPU</li>
+<li>Use for: rapid UI iteration, logic testing, layout debugging</li>
+</ul>
+
+<h3>Physical Device</h3>
+<ul>
+<li>Required for: push notifications, Bluetooth, NFC, camera, ARKit, performance profiling</li>
+<li>Requires: paid Apple Developer account for most features (free account: 3 devices, 7-day cert expiry)</li>
+<li>Connect via USB or Wi-Fi (Xcode → Window → Devices and Simulators)</li>
+<li><strong>Always test on device before shipping</strong> — memory pressure, GPU, thermal throttling differ</li>
+</ul>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Task</th><th>Simulator</th><th>Physical Device</th></tr></thead>
+<tbody>
+<tr><td>UI layout, rapid iteration</td><td>✅ Preferred</td><td>Works</td></tr>
+<tr><td>Logic and unit tests</td><td>✅ Preferred</td><td>Works</td></tr>
+<tr><td>Performance profiling</td><td>❌ Misleading</td><td>✅ Required</td></tr>
+<tr><td>Camera, NFC, Bluetooth</td><td>❌ Not available</td><td>✅ Required</td></tr>
+<tr><td>Pre-release testing</td><td>❌ Not representative</td><td>✅ Required</td></tr>
+</tbody></table></div>
+
+<hr/>
+
+<!-- 3. Apple Developer Program -->
+<h2>3. Apple Developer Program</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Feature</th><th>Free Account</th><th>Paid ($99/year)</th></tr></thead>
+<tbody>
+<tr><td>Run on simulator</td><td>✅</td><td>✅</td></tr>
+<tr><td>Run on physical device</td><td>✅ (7-day cert, 3 devices)</td><td>✅ (1 year, unlimited)</td></tr>
+<tr><td>TestFlight distribution</td><td>❌</td><td>✅</td></tr>
+<tr><td>App Store submission</td><td>❌</td><td>✅</td></tr>
+<tr><td>CloudKit, Push Notifications</td><td>❌</td><td>✅</td></tr>
+<tr><td>App Groups, Keychain Sharing</td><td>❌</td><td>✅</td></tr>
+<tr><td>Enterprise distribution</td><td>❌</td><td>Separate program ($299/year)</td></tr>
+</tbody></table></div>
+<p>Sign up at <strong>developer.apple.com</strong>. The paid account is required for any real project — enroll early.</p>
+
+<hr/>
+
+<!-- 4. Bundle ID -->
+<h2>4. Bundle ID (App ID)</h2>
+<p>The Bundle ID uniquely identifies your app across Apple's systems. Format: <strong>reverse DNS notation</strong>.</p>
+<pre><code>com.yourcompany.appname
+com.acmecorp.githubexplorer</code></pre>
+<ul>
+<li>Must be globally unique across the App Store</li>
+<li>Set in Xcode under target → General → Bundle Identifier</li>
+<li>Cannot be changed after App Store submission without creating a new app record</li>
+<li>Use explicit IDs (not wildcards) for production apps — wildcards (<code>com.company.*</code>) cannot use push notifications, HealthKit, or iCloud</li>
+</ul>
+<hr/>
+
+<!-- 5. Code Signing -->
+<h2>5. Code Signing — High-Level Overview</h2>
+<p>Code signing proves who built the binary and whether it's allowed to run on a device.</p>
+<p><strong>Three components:</strong></p>
+<ol>
+<li><strong>Certificate</strong> — cryptographic identity proving you are a registered Apple developer. Lives in your Mac's Keychain.</li>
+<li><strong>Provisioning Profile</strong> — a file from Apple that links: your App ID + your certificate + authorized devices + entitlements. Embedded in the app bundle at build time.</li>
+<li><strong>Entitlements</strong> — a list of capabilities your app is granted (push notifications, iCloud, Keychain sharing). Must match what's configured in your provisioning profile.</li>
+</ol>
+<pre><code>Certificate          = "This is who I am"
+Provisioning Profile = "Apple says my app is allowed to run on these devices with these capabilities"
+Entitlements         = "My app needs permission to use these OS features"</code></pre>
+<div class="callout callout-tip">For now use <strong>Automatic signing</strong> in Xcode (target → Signing &amp; Capabilities → Automatically manage signing). Deep-dive in Phase 7.</div>
+
+<hr/>
+
+<!-- 6. Swift Package Manager -->
+<h2>6. Swift Package Manager (SPM)</h2>
+<p>SPM is the official dependency manager for Swift — built directly into Xcode, no separate installation required.</p>
+
+<h3>Adding a Dependency in Xcode</h3>
+<p>File → Add Package Dependencies → paste the repository URL → choose version rule → Add to target.</p>
+
+<h3>Package.swift Structure</h3>
+<pre><code>// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: "GitHubExplorer",
+    platforms: [
+        .iOS(.v17)
+    ],
+    products: [
+        .library(name: "GitHubExplorer", targets: ["GitHubExplorer"]),
+    ],
+    dependencies: [
+        .package(
+            url: "https://github.com/apple/swift-algorithms",
+            from: "1.2.0"
+        ),
+        .package(
+            url: "https://github.com/pointfreeco/swift-dependencies",
+            .upToNextMinor(from: "1.0.0")
+        ),
+    ],
+    targets: [
+        .target(
+            name: "GitHubExplorer",
+            dependencies: [
+                .product(name: "Algorithms", package: "swift-algorithms"),
+                .product(name: "Dependencies", package: "swift-dependencies"),
+            ]
+        ),
+        .testTarget(
+            name: "GitHubExplorerTests",
+            dependencies: ["GitHubExplorer"]
+        ),
+    ]
+)</code></pre>
+
+<h3>Version Resolution Rules</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Rule</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>.upToNextMajor(from: "1.0.0")</code></td><td>&gt;=1.0.0, &lt;2.0.0</td></tr>
+<tr><td><code>.upToNextMinor(from: "1.2.0")</code></td><td>&gt;=1.2.0, &lt;1.3.0</td></tr>
+<tr><td><code>.exact("1.2.3")</code></td><td>Exactly this version</td></tr>
+<tr><td><code>.branch("main")</code></td><td>Tracks a branch (avoid in production)</td></tr>
+</tbody></table></div>
+
+<hr/>
+
+<!-- 7. Project Structure -->
+<h2>7. Xcode Project Structure</h2>
+<pre><code>MyApp/
+├── MyApp.xcodeproj/           ← Project metadata (commit this)
+│   ├── project.pbxproj        ← Main project file
+│   └── xcshareddata/
+│       └── xcschemes/         ← Shared schemes (commit these)
+├── MyApp/                     ← App source
+│   ├── MyAppApp.swift         ← @main entry point
+│   ├── ContentView.swift
+│   ├── Assets.xcassets/       ← Images, colors, app icon
+│   ├── Info.plist             ← App metadata and permission strings
+│   └── MyApp.entitlements     ← Capability grants
+└── MyAppTests/
+    └── MyAppTests.swift</code></pre>
+
+<p><strong>Info.plist</strong> — the app's configuration manifest: app display name, required device capabilities, privacy usage descriptions (required or app is rejected), URL schemes, background mode declarations.</p>
+<p><strong>Asset Catalog (.xcassets)</strong> — stores images with scale variants (1x, 2x, 3x), app icon, and named colors. Xcode automatically selects the right resolution at build time based on the target device.</p>
+
+<hr/>
+
+<!-- 8. Git Setup -->
+<h2>8. Git Setup for Xcode Projects</h2>
+<p>Create a <code>.gitignore</code> before your first commit:</p>
+<pre><code># Xcode generated — do NOT commit
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.moved-aside
+DerivedData/
+build/
+*.hmap
+*.ipa
+
+# Sensitive — never commit
+*.p12
+*.mobileprovision
+AuthKey_*.p8
+
+# macOS
+.DS_Store</code></pre>
+
+<p><strong>What TO commit:</strong> <code>.xcodeproj/project.pbxproj</code>, <code>.xcodeproj/xcshareddata/xcschemes/</code>, <code>Package.swift</code>, <code>Package.resolved</code>, all source <code>.swift</code> files, assets, <code>Info.plist</code>, entitlements.</p>
+
+<hr/>
+
+
+<div class="bottom-nav">
+  <span></span>
+  <a href="phase1.html" class="btn">Phase 1 — Swift Language Fundamentals →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 0 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>

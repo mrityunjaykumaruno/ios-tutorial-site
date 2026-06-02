@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 2 — Xcode and the iOS Toolchain | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="2">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 2 — Xcode and the iOS Toolchain</span>
+  <div class="topbar-nav">
+    <a href="phase1.html" class="btn btn-outline btn-sm">← Phase 1 — Swift Language Fundamentals</a>
+    <a href="phase3.html" class="btn btn-sm">Phase 3 — SwiftUI and UI Fundamentals →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>2</span> — Xcode and the iOS Toolchain</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 1 week</span>
+    <span class="meta-chip"><strong>Goal:</strong> Be productive in Xcode</span>
+    <span class="meta-chip"><strong>Focus:</strong> Build system, debugging tools, CI basics</span>
+  </div>
+</div>
+
+<!-- 1. Project Anatomy -->
+<h2>1. Xcode Project Anatomy</h2>
+
+<h3><code>.xcodeproj</code> vs <code>.xcworkspace</code></h3>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th>Created by</th><th>Contains</th></tr></thead>
+<tbody>
+<tr><td><code>.xcodeproj</code></td><td>Xcode</td><td>Your project settings, file references, build configuration</td></tr>
+<tr><td><code>.xcworkspace</code></td><td>CocoaPods / Xcode</td><td>Groups multiple projects together (e.g., your app + dependencies)</td></tr>
+</tbody></table></div>
+<p>If you use <strong>Swift Package Manager only</strong>, you work with <code>.xcodeproj</code>. If a project uses <strong>CocoaPods</strong>, a <code>.xcworkspace</code> is generated — always open the workspace, not the project, or SPM dependencies won't load.</p>
+
+<h3>Targets</h3>
+<p>A target produces a single build artifact. Most projects have:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Target</th><th>Output</th></tr></thead>
+<tbody>
+<tr><td>App target</td><td><code>.app</code> bundle (the iOS app)</td></tr>
+<tr><td>Unit test target</td><td>Test bundle, run by <code>xcodebuild test</code></td></tr>
+<tr><td>UI test target</td><td>XCUITest bundle</td></tr>
+<tr><td>App extension target</td><td>Widget, notification extension, etc.</td></tr>
+</tbody></table></div>
+<p>Each target has its own build settings (deployment target, code signing, optimization level), dependencies (which frameworks/packages it links), and build phases.</p>
+
+<h3>Build Phases <span style="font-size:0.85rem;font-weight:400;color:var(--muted)">(execution order at build time)</span></h3>
+<ol>
+<li><strong>Compile Sources</strong> — Swift/ObjC files compiled</li>
+<li><strong>Link Binary With Libraries</strong> — frameworks linked</li>
+<li><strong>Copy Bundle Resources</strong> — assets, storyboards, plist files copied to <code>.app</code></li>
+<li><strong>Run Script</strong> — custom shell scripts (e.g., SwiftLint, code generation)</li>
+</ol>
+<div class="callout callout-tip">Build phases run in order at build time — understanding this sequence helps you place custom Run Script phases (e.g., SwiftLint, code generation) at the right point in the build lifecycle.</div>
+
+<h3>Schemes</h3>
+<p>A scheme defines: <strong>which target</strong> to build, <strong>which configuration</strong> (Debug/Release) to use, and <strong>what to do</strong> (Run, Test, Profile, Archive).</p>
+<p>You can create multiple schemes for different environments:</p>
+<ul>
+<li><code>MyApp-Dev</code> — points to dev API, Debug config</li>
+<li><code>MyApp-Staging</code> — points to staging API, Release config</li>
+<li><code>MyApp-Prod</code> — App Store build, Release config, no debug logging</li>
+</ul>
+<div class="callout callout-tip">Schemes are stored in <code>.xcodeproj/xcshareddata/xcschemes/</code> — <strong>commit these</strong> so teammates have the same schemes.</div>
+
+<hr/>
+
+<!-- 2. Build Configurations -->
+<h2>2. Build Configurations</h2>
+
+<h3>Debug vs Release</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Debug</th><th>Release</th></tr></thead>
+<tbody>
+<tr><td>Optimization</td><td>None (<code>-Onone</code>)</td><td>Full (<code>-O</code>)</td></tr>
+<tr><td><code>DEBUG</code> flag</td><td>✅ Defined</td><td>❌ Not defined</td></tr>
+<tr><td>Assertions</td><td>Enabled</td><td>Disabled</td></tr>
+<tr><td>Debug info</td><td>Full (dSYM)</td><td>Stripped (dSYM archived separately)</td></tr>
+</tbody></table></div>
+<p>Use <code>#if DEBUG</code> to conditionally include code only in Debug builds:</p>
+<pre><code>#if DEBUG
+let apiBaseURL = "https://dev-api.example.com"
+Logger().debug("Debug mode — using dev API")
+#else
+let apiBaseURL = "https://api.example.com"
+#endif</code></pre>
+
+<h3><code>.xcconfig</code> Files</h3>
+<p>Externalize build settings into plain text files — version-controllable, easy to diff:</p>
+<pre><code>// Debug.xcconfig
+API_BASE_URL = https://dev-api.example.com
+ENABLE_ANALYTICS = NO
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG
+
+// Release.xcconfig
+API_BASE_URL = https://api.example.com
+ENABLE_ANALYTICS = YES</code></pre>
+<p>Reference in <code>Info.plist</code>:</p>
+<pre><code>&lt;key&gt;APIBaseURL&lt;/key&gt;
+&lt;string&gt;$(API_BASE_URL)&lt;/string&gt;</code></pre>
+<p>Read in Swift:</p>
+<pre><code>let apiURL = Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as! String</code></pre>
+
+<hr/>
+
+<!-- 3. SPM Deep Dive -->
+<h2>3. Swift Package Manager Deep Dive</h2>
+
+<h3>Local Package</h3>
+<p>Create a reusable module without publishing to a remote registry:</p>
+<pre><code>MyApp/
+├── MyApp.xcodeproj
+├── Sources/
+│   └── MyApp/
+└── Packages/
+    └── CoreModels/           ← local package
+        ├── Package.swift
+        └── Sources/
+            └── CoreModels/
+                └── User.swift</code></pre>
+<p>Reference in your app's <code>Package.swift</code> or add via Xcode (File → Add Package Dependencies → Add Local):</p>
+<pre><code>.package(path: "../Packages/CoreModels")</code></pre>
+
+<h3>Binary Targets (<code>.xcframework</code>)</h3>
+<p>Some SDKs ship as pre-compiled binaries (closed-source). They appear as <code>.xcframework</code> bundles:</p>
+<pre><code>.binaryTarget(
+    name: "SomeSDK",
+    url: "https://example.com/SomeSDK-1.0.0.xcframework.zip",
+    checksum: "abc123..."
+)</code></pre>
+<div class="callout callout-info">You'll encounter this with analytics SDKs, payment SDKs, and enterprise libraries.</div>
+
+<h3>Resolving Conflicts</h3>
+<p>When two packages require incompatible versions of a shared dependency:</p>
+<ol>
+<li>Check <code>Package.resolved</code> — it shows what was resolved</li>
+<li>Try expanding version ranges (<code>.upToNextMajor</code> is usually safe)</li>
+<li>If one package uses an old API — fork it, update, reference via <code>.branch</code></li>
+</ol>
+
+<hr/>
+
+<!-- 4. Instruments -->
+<h2>4. Instruments</h2>
+<p>Instruments is Xcode's performance analysis tool — equivalent to JProfiler or VisualVM. Launch: <strong>Product → Profile</strong> (⌘I) or from the Xcode toolbar.</p>
+
+<h3>Time Profiler</h3>
+<p>Identifies CPU bottlenecks. Captures a stack trace sample every millisecond.</p>
+<p><strong>Reading a flame graph:</strong></p>
+<ul>
+<li>Width = time spent in that function (wider = more time)</li>
+<li>Depth = call stack depth</li>
+<li>Look for wide bars in your own code (not system frameworks)</li>
+</ul>
+<p><strong>Workflow:</strong></p>
+<ol>
+<li>Profile the app with the Time Profiler template</li>
+<li>Reproduce the slow interaction</li>
+<li>Stop recording</li>
+<li>Filter by "Hide system libraries"</li>
+<li>Find your code at the top of wide stacks — that's where time is spent</li>
+</ol>
+
+<h3>Leaks Instrument</h3>
+<p>Detects memory leaks — objects that were allocated but are unreachable yet not freed.</p>
+<p><strong>Common causes in Swift:</strong> retain cycles (two objects holding strong references to each other), closures capturing <code>self</code> strongly when <code>self</code> holds the closure.</p>
+<p><strong>Workflow:</strong></p>
+<ol>
+<li>Profile with Leaks template</li>
+<li>Use the app, navigate between screens</li>
+<li>Watch the Leaks track — red bars = leaks detected</li>
+<li>Click a leak → see the object's allocation stack trace + reference graph</li>
+</ol>
+
+<h3>Allocations Instrument</h3>
+<p>Tracks every object allocation over time. Use when memory usage grows unexpectedly.</p>
+<ul>
+<li><strong>Persistent growth</strong> (line keeps going up, never decreasing) = leak</li>
+<li><strong>Allocation spikes</strong> (huge burst) = unnecessary object creation in a loop</li>
+</ul>
+
+<hr/>
+
+<!-- 5. LLDB -->
+<h2>5. Debugging with LLDB</h2>
+<p>LLDB is Xcode's built-in debugger. Run these commands in Xcode's Debug Console (bottom panel during a debug session).</p>
+
+<h3>Key Commands</h3>
+<pre><code>po someObject           # Print Object — calls debugDescription (most useful)
+p someValue             # Print — basic description
+p someArray.count       # Evaluate expressions
+
+bt                      # Backtrace — full call stack
+bt all                  # Stack traces for all threads
+
+frame variable          # Show all local variables in current frame
+frame select 3          # Jump to frame 3 in the call stack
+
+expr count = 10         # Modify a variable's value at runtime
+thread return value     # Force-return a value from the current function</code></pre>
+
+<h3>Types of Breakpoints</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Type</th><th>How to set</th><th>Use case</th></tr></thead>
+<tbody>
+<tr><td>Line breakpoint</td><td>Click line number gutter</td><td>Standard — pause at a line</td></tr>
+<tr><td>Conditional breakpoint</td><td>Right-click → Edit Breakpoint</td><td>Pause only when condition is true (e.g., <code>count &gt; 100</code>)</td></tr>
+<tr><td>Symbolic breakpoint</td><td>Breakpoint navigator → + → Symbolic</td><td>Pause when a function is called (e.g., <code>-[UIView layoutSubviews]</code>)</td></tr>
+<tr><td>Exception breakpoint</td><td>Breakpoint navigator → + → Swift Error</td><td>Pause on any thrown error</td></tr>
+</tbody></table></div>
+<div class="callout callout-tip"><strong>Pro tip:</strong> Add a Swift Error Breakpoint to every project — it pauses right where an exception is thrown, before it propagates up the call stack.</div>
+
+<h3>View Hierarchy Debugger</h3>
+<p>Press the "Debug View Hierarchy" button (layer stack icon) during a debug run:</p>
+<ul>
+<li>See the entire UI as a 3D exploded view</li>
+<li>Identify views with zero size (common bug)</li>
+<li>Detect overlapping/hidden views</li>
+<li>Inspect Auto Layout constraints</li>
+</ul>
+
+<h3>Memory Graph Debugger</h3>
+<p>Press the "Debug Memory Graph" button during a debug run:</p>
+<ul>
+<li>Visual graph of all live objects and their references</li>
+<li>Look for objects that should be freed but still appear in the graph</li>
+<li>Xcode labels suspected retain cycles with a purple icon</li>
+</ul>
+
+<hr/>
+
+<!-- 6. OSLog -->
+<h2>6. Logging with OSLog</h2>
+<div class="callout callout-danger">Never use <code>print()</code> in production code — it has no filtering, no log levels, and appears to anyone with Console.app connected. Use <code>Logger</code> instead.</div>
+<pre><code>import OSLog
+
+// Create once per subsystem (usually per file or module)
+private let logger = Logger(subsystem: "com.mycompany.myapp", category: "Networking")
+
+// Log levels
+logger.debug("Request started: \(url)")       // Stripped in release builds
+logger.info("Response received: \(statusCode)")
+logger.warning("Slow response: \(elapsed)ms")
+logger.error("Request failed: \(error.localizedDescription)")
+logger.critical("Database corrupted — app cannot continue")</code></pre>
+
+<h3>Privacy Annotations</h3>
+<p>OSLog redacts dynamic values by default in release builds to protect user data:</p>
+<pre><code>// Dynamic string — redacted in release logs
+logger.debug("User email: \(email, privacy: .private)")
+
+// Safe to log publicly
+logger.debug("Request count: \(count, privacy: .public)")
+
+// Hash — logs a hash instead of the actual value (debugging without exposing PII)
+logger.debug("User ID: \(userID, privacy: .sensitive)")</code></pre>
+
+<h3>Viewing Logs</h3>
+<ul>
+<li><strong>Xcode console</strong> — during a debug session</li>
+<li><strong>Console.app</strong> — filter by subsystem or category, view release device logs</li>
+<li>CLI: <code>log stream --predicate 'subsystem == "com.mycompany.myapp"'</code></li>
+</ul>
+
+<hr/>
+
+<!-- 7. CI/CD -->
+<h2>7. CI/CD Basics</h2>
+
+<h3><code>xcodebuild</code> Commands</h3>
+<pre><code># Build for simulator
+xcodebuild build \
+  -scheme MyApp \
+  -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.0' \
+  -configuration Debug
+
+# Run tests
+xcodebuild test \
+  -scheme MyApp \
+  -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.0' \
+  -resultBundlePath TestResults.xcresult
+
+# Archive for distribution
+xcodebuild archive \
+  -scheme MyApp \
+  -configuration Release \
+  -archivePath build/MyApp.xcarchive
+
+# Export IPA from archive
+xcodebuild -exportArchive \
+  -archivePath build/MyApp.xcarchive \
+  -exportPath build/IPA \
+  -exportOptionsPlist ExportOptions.plist</code></pre>
+
+<h3>GitHub Actions Example</h3>
+<pre><code># .github/workflows/ios.yml
+name: iOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.app
+
+      - name: Run Tests
+        run: |
+          xcodebuild test \
+            -scheme MyApp \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            | xcpretty</code></pre>
+
+<h3>Derived Data</h3>
+<p>Xcode's build cache lives in <code>~/Library/Developer/Xcode/DerivedData/</code>. It contains compiled modules, build intermediates, and test results.</p>
+<p>CI pipelines typically clean this between runs:</p>
+<pre><code>rm -rf ~/Library/Developer/Xcode/DerivedData</code></pre>
+<p>Or use <code>-derivedDataPath</code> to redirect to a project-local folder that can be cleaned predictably.</p>
+
+<hr/>
+
+
+<div class="bottom-nav">
+  <a href="phase1.html" class="btn btn-outline">← Phase 1 — Swift Language Fundamentals</a>
+  <a href="phase3.html" class="btn">Phase 3 — SwiftUI and UI Fundamentals →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 2 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 5 — Networking, Persistence &amp; Concurrency | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="5">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 5 — Networking, Persistence &amp; Concurrency</span>
+  <div class="topbar-nav">
+    <a href="phase4.html" class="btn btn-outline btn-sm">← Phase 4 — App Architecture: MVVM</a>
+    <a href="phase6.html" class="btn btn-sm">Phase 6 — Testing Basics →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>5</span> — Networking, Persistence &amp; Concurrency</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 2 weeks</span>
+    <span class="meta-chip"><strong>Goal:</strong> Fetch real data, persist locally, handle errors robustly</span>
+    <span class="meta-chip"><strong>Focus:</strong> URLSession, Swift Concurrency, SwiftData</span>
+  </div>
+</div>
+
+<!-- 5.1 Networking -->
+<h2>Module 5.1 — Networking with URLSession</h2>
+
+<h3>Building Requests</h3>
+<pre><code>import Foundation
+
+// URLComponents — safe URL construction (no string concatenation)
+var components = URLComponents(string: "https://api.github.com/search/repositories")!
+components.queryItems = [
+    URLQueryItem(name: "q", value: query),
+    URLQueryItem(name: "sort", value: "stars"),
+    URLQueryItem(name: "per_page", value: "20")
+]
+
+var request = URLRequest(url: components.url!)
+request.httpMethod = "GET"
+request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+request.timeoutInterval = 30</code></pre>
+
+<div class="callout callout-danger"><strong>Never build URLs with string interpolation</strong> — special characters won't be percent-encoded:<br/><br/>
+<code>// WRONG — breaks if query contains spaces or &amp;, #, etc.</code><br/>
+<code>let url = URL(string: "https://api.github.com/search?q=\(query)")!</code><br/><br/>
+<code>// CORRECT — URLComponents handles encoding automatically</code><br/>
+<code>components.queryItems = [URLQueryItem(name: "q", value: query)]</code></div>
+
+<h3>Making Requests with <code>URLSession</code></h3>
+<pre><code>// Basic async request
+let (data, response) = try await URLSession.shared.data(for: request)
+
+// Check HTTP status code — URLSession does NOT throw for non-2xx
+guard let httpResponse = response as? HTTPURLResponse else {
+    throw NetworkError.invalidResponse
+}
+guard (200..&lt;300).contains(httpResponse.statusCode) else {
+    throw NetworkError.httpError(statusCode: httpResponse.statusCode, data: data)
+}</code></pre>
+
+<h3>Decoding with <code>Codable</code></h3>
+<pre><code>struct SearchResponse: Decodable {
+    let totalCount: Int
+    let items: [Repository]
+
+    enum CodingKeys: String, CodingKey {
+        case totalCount = "total_count"
+        case items
+    }
+}
+
+struct Repository: Decodable, Identifiable {
+    let id: Int
+    let name: String
+    let description: String?     // Optional — some repos have no description
+    let starCount: Int
+    let owner: Owner
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, description, owner
+        case starCount = "stargazers_count"
+    }
+}
+
+struct Owner: Decodable {
+    let login: String
+    let avatarURL: URL
+
+    enum CodingKeys: String, CodingKey {
+        case login
+        case avatarURL = "avatar_url"
+    }
+}
+
+// Decoding with automatic snake_case → camelCase mapping and ISO 8601 dates
+let decoder = JSONDecoder()
+decoder.keyDecodingStrategy = .convertFromSnakeCase
+decoder.dateDecodingStrategy = .iso8601
+
+let response = try decoder.decode(SearchResponse.self, from: data)</code></pre>
+
+<h3>Reusable Network Client</h3>
+<pre><code>// Strongly-typed error enum
+enum NetworkError: Error, LocalizedError {
+    case invalidURL
+    case invalidResponse
+    case httpError(statusCode: Int, data: Data)
+    case decodingError(DecodingError)
+    case networkUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Invalid URL"
+        case .invalidResponse: return "Unexpected server response"
+        case .httpError(let code, _): return "Server returned error \(code)"
+        case .decodingError(let e): return "Failed to parse response: \(e.localizedDescription)"
+        case .networkUnavailable: return "No internet connection"
+        }
+    }
+}
+
+// Generic reusable client
+final class NetworkClient {
+    private let session: URLSession
+    private let decoder: JSONDecoder
+
+    init(session: URLSession = .shared) {
+        self.session = session
+        self.decoder = JSONDecoder()
+        self.decoder.keyDecodingStrategy = .convertFromSnakeCase
+        self.decoder.dateDecodingStrategy = .iso8601
+    }
+
+    func fetch&lt;T: Decodable&gt;(_ request: URLRequest) async throws -> T {
+        let data: Data
+        let response: URLResponse
+
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let urlError as URLError where urlError.code == .notConnectedToInternet {
+            throw NetworkError.networkUnavailable
+        }
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw NetworkError.invalidResponse
+        }
+        guard (200..&lt;300).contains(httpResponse.statusCode) else {
+            throw NetworkError.httpError(statusCode: httpResponse.statusCode, data: data)
+        }
+
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch let decodingError as DecodingError {
+            throw NetworkError.decodingError(decodingError)
+        }
+    }
+}
+
+// Usage
+let client = NetworkClient()
+let response: SearchResponse = try await client.fetch(searchRequest)</code></pre>
+
+<h3>Adding Auth Headers — Interceptor Pattern</h3>
+<pre><code>// Wrap NetworkClient to add auth headers to every request
+final class AuthenticatedNetworkClient {
+    private let base: NetworkClient
+    private let tokenProvider: () -> String?
+
+    func fetch&lt;T: Decodable&gt;(_ request: URLRequest) async throws -> T {
+        var authenticatedRequest = request
+        if let token = tokenProvider() {
+            authenticatedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return try await base.fetch(authenticatedRequest)
+    }
+}</code></pre>
+
+<hr/>
+
+<!-- 5.2 Concurrency Deep Dive -->
+<h2>Module 5.2 — Swift Concurrency Deep Dive</h2>
+
+<h3>Cooperative Thread Pool</h3>
+<p>Swift Concurrency does NOT create one thread per task. It maintains a <strong>cooperative thread pool</strong> sized to the number of CPU cores. When an <code>await</code> suspends a task, the thread is freed to run another task.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Swift construct</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>Task { }</code></td><td>Structured async task — inherits actor isolation and priority</td></tr>
+<tr><td><code>Task.detached { }</code></td><td>Unstructured — escapes all actor isolation</td></tr>
+<tr><td><code>try await Task.sleep(for: .seconds(1))</code></td><td>Suspends a task without blocking a thread</td></tr>
+<tr><td><code>actor</code></td><td>Compiler-enforced thread-safe access to shared state</td></tr>
+<tr><td><code>nonisolated(unsafe)</code></td><td>Opt out of isolation checking (use sparingly)</td></tr>
+<tr><td><code>async let</code> / <code>TaskGroup</code></td><td>Structured parallel work — cancellation is automatic</td></tr>
+</tbody></table></div>
+
+<h3>Structured vs Unstructured Concurrency</h3>
+
+<h4>Structured — prefer this</h4>
+<pre><code>// async let — tasks are children of the current task
+func loadProfile(userId: String) async throws -> Profile {
+    async let user = fetchUser(id: userId)          // starts now
+    async let posts = fetchPosts(userId: userId)    // starts now, concurrent
+    async let followers = fetchFollowers(id: userId) // starts now, concurrent
+
+    // All three awaited here. If any throws, all are cancelled.
+    return try await Profile(user: user, posts: posts, followers: followers)
+}</code></pre>
+
+<h4>TaskGroup — dynamic number of concurrent tasks</h4>
+<pre><code>func fetchAllUsers(ids: [String]) async throws -> [User] {
+    try await withThrowingTaskGroup(of: User.self) { group in
+        for id in ids {
+            group.addTask { try await fetchUser(id: id) }
+        }
+
+        var users: [User] = []
+        for try await user in group {
+            users.append(user)
+        }
+        return users
+    }
+}</code></pre>
+
+<h4>Unstructured — use sparingly</h4>
+<pre><code>// Task { } — not tied to current task's lifetime
+// Useful for fire-and-forget operations from sync context
+Button("Start Download") {
+    Task {   // detached from SwiftUI's view lifecycle
+        await downloader.start()
+    }
+}
+
+// Task.detached — escapes all actor isolation (use with care)
+Task.detached(priority: .background) {
+    // Not isolated to @MainActor or any other actor
+    await processLargeFile()
+}</code></pre>
+
+<h3>Task Cancellation</h3>
+<p>Tasks support cooperative cancellation — check at natural suspension points:</p>
+<pre><code>func fetchWithCancellation() async throws -> [Repository] {
+    try Task.checkCancellation()   // throws CancellationError if cancelled
+
+    let results = try await networkClient.fetch(request)
+
+    try Task.checkCancellation()   // check again after async work
+    return results
+}
+
+// withTaskCancellationHandler — cleanup on cancel
+func fetchWithCleanup() async throws -> Data {
+    try await withTaskCancellationHandler {
+        try await longRunningFetch()
+    } onCancel: {
+        networkTask?.cancel()   // called immediately on cancellation
+    }
+}
+
+// Storing a task to cancel it later
+@Observable
+final class DownloadViewModel {
+    var downloadTask: Task&lt;Void, Never&gt;?
+
+    func startDownload() {
+        downloadTask = Task { await performDownload() }
+    }
+
+    func cancelDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+    }
+}</code></pre>
+
+<h3><code>actor</code> — Thread-Safe State</h3>
+<pre><code>actor ImageCache {
+    private var cache: [URL: UIImage] = [:]
+
+    func image(for url: URL) -> UIImage? { cache[url] }
+
+    func store(_ image: UIImage, for url: URL) {
+        cache[url] = image
+    }
+
+    // nonisolated — callable without await (no state access)
+    nonisolated var description: String { "ImageCache" }
+}
+
+// Usage — requires await from outside the actor
+let cache = ImageCache()
+await cache.store(image, for: url)
+let cached = await cache.image(for: url)</code></pre>
+
+<h3><code>@MainActor</code> in Detail</h3>
+<pre><code>// Option 1: annotate the whole class
+@MainActor
+final class ViewModel {
+    var data: [Item] = []   // all mutations on main thread automatically
+
+    func load() async {
+        let items = try? await service.fetch()  // suspends on cooperative pool
+        data = items ?? []                       // resumes on @MainActor
+    }
+}
+
+// Option 2: annotate specific properties/functions
+final class ViewModel {
+    @MainActor var data: [Item] = []
+
+    @MainActor
+    func updateUI(with items: [Item]) { data = items }
+
+    func load() async {
+        let items = try? await service.fetch()
+        await updateUI(with: items ?? [])  // await required to hop to @MainActor
+    }
+}
+
+// Option 3: MainActor.run for an explicit main-thread hop
+func load() async {
+    let items = try? await service.fetch()
+    await MainActor.run { self.data = items ?? [] }
+}</code></pre>
+
+<hr/>
+
+<!-- 5.3 Persistence -->
+<h2>Module 5.3 — Local Persistence</h2>
+
+<h3><code>UserDefaults</code> — Preferences</h3>
+<pre><code>// Write
+UserDefaults.standard.set("alice", forKey: "lastSearchQuery")
+UserDefaults.standard.set(42, forKey: "searchResultLimit")
+UserDefaults.standard.set(true, forKey: "hasSeenOnboarding")
+
+// Read with default
+let query = UserDefaults.standard.string(forKey: "lastSearchQuery") ?? ""
+let limit = UserDefaults.standard.integer(forKey: "searchResultLimit")  // 0 if missing
+
+// Storing Codable types
+struct SearchHistory: Codable { var queries: [String] }
+
+let encoded = try! JSONEncoder().encode(SearchHistory(queries: ["swift", "ios"]))
+UserDefaults.standard.set(encoded, forKey: "searchHistory")
+
+if let data = UserDefaults.standard.data(forKey: "searchHistory"),
+   let history = try? JSONDecoder().decode(SearchHistory.self, from: data) {
+    print(history.queries)
+}
+
+// @AppStorage — SwiftUI integration (two-way binding to UserDefaults)
+struct SettingsView: View {
+    @AppStorage("notificationsEnabled") private var notificationsEnabled = false
+    @AppStorage("theme") private var theme = "system"
+
+    var body: some View {
+        Toggle("Notifications", isOn: $notificationsEnabled)
+    }
+}</code></pre>
+<div class="callout callout-danger"><strong>NEVER store</strong> passwords, OAuth tokens, or personal data in UserDefaults — it is unencrypted plaintext, readable by anyone with device access.</div>
+
+<h3>Keychain — Secure Storage</h3>
+<pre><code>import Security
+
+enum Keychain {
+    static func save(key: String, value: String) throws {
+        guard let data = value.data(using: .utf8) else { return }
+
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+
+        SecItemDelete(query as CFDictionary)   // delete existing first
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw KeychainError.saveFailed(status)
+        }
+    }
+
+    static func load(key: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &amp;result)
+
+        guard status == errSecSuccess,
+              let data = result as? Data,
+              let string = String(data: data, encoding: .utf8) else { return nil }
+        return string
+    }
+}
+
+// Usage
+try Keychain.save(key: "authToken", value: "Bearer eyJ...")
+let token = Keychain.load(key: "authToken")</code></pre>
+
+<h3>SwiftData (iOS 17+) — Structured Persistence</h3>
+<pre><code>import SwiftData
+
+@Model
+final class CachedRepository {
+    @Attribute(.unique) var id: Int
+    var name: String
+    var starCount: Int
+    var repositoryDescription: String?
+    var cachedAt: Date
+    var owner: CachedOwner?
+
+    init(from repo: Repository) {
+        self.id = repo.id
+        self.name = repo.name
+        self.starCount = repo.starCount
+        self.repositoryDescription = repo.description
+        self.cachedAt = Date()
+    }
+}
+
+@Model
+final class CachedOwner {
+    var login: String
+    @Relationship(deleteRule: .cascade, inverse: \CachedRepository.owner)
+    var repositories: [CachedRepository] = []
+
+    init(login: String) { self.login = login }
+}
+
+// Set up at app launch
+@main
+struct MyApp: App {
+    var body: some Scene {
+        WindowGroup { ContentView() }
+            .modelContainer(for: [CachedRepository.self, CachedOwner.self])
+    }
+}
+
+// @Query — live query that updates the view automatically
+struct CachedRepositoryListView: View {
+    @Query(
+        filter: #Predicate&lt;CachedRepository&gt; { $0.starCount > 1000 },
+        sort: \CachedRepository.starCount,
+        order: .reverse
+    )
+    private var popularRepos: [CachedRepository]
+
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        List(popularRepos) { repo in Text(repo.name) }
+    }
+
+    func cache(repository: Repository) {
+        context.insert(CachedRepository(from: repository))
+    }
+
+    func deleteStaleCaches() {
+        let cutoff = Date().addingTimeInterval(-86400)  // 24 hours ago
+        try? context.delete(
+            model: CachedRepository.self,
+            where: #Predicate { $0.cachedAt &lt; cutoff }
+        )
+    }
+}</code></pre>
+
+<h3>Core Data — Literacy Only</h3>
+<p>You will encounter Core Data in existing codebases. Key concepts for reading existing code:</p>
+<pre><code>let container = NSPersistentContainer(name: "MyDataModel")
+container.loadPersistentStores { _, error in
+    if let error { fatalError("Core Data failed: \(error)") }
+}
+
+let context = container.viewContext
+let request: NSFetchRequest&lt;User&gt; = User.fetchRequest()
+request.predicate = NSPredicate(format: "name CONTAINS %@", "alice")
+request.sortDescriptors = [NSSortDescriptor(key: "name", ascending: true)]
+let users = try context.fetch(request)
+
+let user = User(context: context)
+user.name = "Alice"
+try context.save()</code></pre>
+<div class="callout callout-tip"><strong>Migration rule:</strong> New code on iOS 17+ → SwiftData. Existing Core Data → leave it as-is, or plan a proper migration sprint.</div>
+
+<hr/>
+
+<!-- Mini-project -->
+<div class="mini-project">
+<h4>Phase 5 Mini-Project: Connect GitHub Explorer to Real Data</h4>
+<ol>
+<li>Implement <code>GitHubSearchService</code> using <code>URLSession</code> + <code>Codable</code> — real GitHub API</li>
+<li>Add SwiftData cache — show cached results instantly while fresh data loads in the background</li>
+<li>Handle all error states in the UI: no network, HTTP 404, HTTP 500, decoding failure</li>
+<li>Load repository details and top contributor count <strong>concurrently</strong> using <code>async let</code></li>
+<li>Store the last 5 search queries in <code>UserDefaults</code>; display them as recent searches</li>
+</ol>
+</div>
+
+<div class="bottom-nav">
+  <a href="phase4.html" class="btn btn-outline">← Phase 4 — App Architecture: MVVM</a>
+  <a href="phase6.html" class="btn">Phase 6 — Testing Basics →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 5 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>

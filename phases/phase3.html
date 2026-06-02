@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 3 — SwiftUI and UI Fundamentals | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="3">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 3 — SwiftUI and UI Fundamentals</span>
+  <div class="topbar-nav">
+    <a href="phase2.html" class="btn btn-outline btn-sm">← Phase 2 — Xcode and the iOS Toolchain</a>
+    <a href="phase4.html" class="btn btn-sm">Phase 4 — App Architecture: MVVM →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>3</span> — SwiftUI and UI Fundamentals</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 2 weeks</span>
+    <span class="meta-chip"><strong>Goal:</strong> Build multi-screen navigable iOS apps</span>
+    <span class="meta-chip"><strong>Focus:</strong> Rendering model, state, layout, accessibility</span>
+  </div>
+</div>
+
+<!-- 3.1 Mental Model -->
+<h2>Module 3.1 — SwiftUI Mental Model</h2>
+
+<h3>Views are Values, Not Objects</h3>
+<p>In UIKit, views are <strong>persistent objects</strong> — you create them, configure them, and mutate them over time.</p>
+<p>In SwiftUI, a <code>View</code> is a <strong>value type (struct)</strong> — a lightweight description of what should be rendered. When state changes, SwiftUI calls <code>body</code> again, diffs the result, and updates only what changed.</p>
+<pre><code>struct CounterView: View {
+    @State private var count = 0
+
+    var body: some View {           // called every time state changes
+        VStack {
+            Text("Count: \(count)") // description — not a UILabel
+            Button("Increment") {
+                count += 1          // triggers body re-evaluation
+            }
+        }
+    }
+}</code></pre>
+<div class="callout callout-info">Think of it as: <strong>UI = f(state)</strong>. The view is a pure function of state. SwiftUI manages the diffing and updates — you only describe what the UI should look like for a given state.</div>
+
+<h3><code>some View</code> — Opaque Return Types</h3>
+<p><code>some View</code> means "some specific concrete type conforming to <code>View</code>, but I'm not telling you which one." This is needed because Swift's type system requires knowing the exact return type at compile time, and <code>VStack&lt;TupleView&lt;(Text, Button&lt;Text&gt;)&gt;&gt;</code> is unwieldy.</p>
+<pre><code>var body: some View {   // The actual type is computed by the compiler
+    Text("Hello")       // Swift knows this is Text, satisfies some View
+}</code></pre>
+
+<h3>View Identity</h3>
+<p>SwiftUI tracks views by <strong>structural identity</strong> (position in the view tree) by default. Use <code>.id()</code> for explicit identity:</p>
+<pre><code>// Structural identity — SwiftUI assumes same type at same position = same view
+ForEach(items) { item in
+    ItemView(item: item)    // identified by position
+}
+
+// Explicit identity — force SwiftUI to treat this as a new view when id changes
+// Useful to reset animations or view state
+Text(label)
+    .id(someKey)            // New view created when someKey changes</code></pre>
+
+<hr/>
+
+<!-- 3.2 State Management -->
+<h2>Module 3.2 — State Management in SwiftUI</h2>
+
+<h3><code>@State</code> — Local View State</h3>
+<p>Owned by the view. When it changes, <code>body</code> is re-evaluated. Use for transient UI state (toggle state, text input, sheet presentation).</p>
+<pre><code>struct LoginView: View {
+    @State private var email = ""
+    @State private var password = ""
+    @State private var showPassword = false
+
+    var body: some View {
+        VStack {
+            TextField("Email", text: $email)
+            if showPassword {
+                TextField("Password", text: $password)
+            } else {
+                SecureField("Password", text: $password)
+            }
+            Toggle("Show password", isOn: $showPassword)
+        }
+    }
+}</code></pre>
+
+<h3><code>@Binding</code> — Passed-Down Mutable State</h3>
+<p>A <code>@Binding</code> is a read-write reference into another view's <code>@State</code>. The <code>$</code> prefix creates a binding:</p>
+<pre><code>struct ToggleRow: View {
+    @Binding var isOn: Bool      // read-write access to parent's state
+
+    var body: some View {
+        Toggle("Enable feature", isOn: $isOn)
+    }
+}
+
+struct SettingsView: View {
+    @State private var featureEnabled = false
+
+    var body: some View {
+        ToggleRow(isOn: $featureEnabled)  // pass a binding
+    }
+}</code></pre>
+
+<h3><code>@Observable</code> — ViewModel (iOS 17+)</h3>
+<p>Mark a class with <code>@Observable</code> and SwiftUI automatically tracks which properties a view reads, and only re-renders when those properties change.</p>
+<pre><code>@Observable
+final class SearchViewModel {
+    var query = ""
+    var results: [Repository] = []
+    var isLoading = false
+
+    func search() async {
+        isLoading = true
+        results = try? await searchService.search(query: query) ?? []
+        isLoading = false
+    }
+}
+
+struct SearchView: View {
+    @State private var viewModel = SearchViewModel()  // owned by this view
+
+    var body: some View {
+        VStack {
+            TextField("Search", text: $viewModel.query)
+            if viewModel.isLoading { ProgressView() }
+            List(viewModel.results) { repo in
+                Text(repo.name)
+            }
+        }
+        .task { await viewModel.search() }
+    }
+}</code></pre>
+
+<h3>Pre-iOS 17: <code>@StateObject</code> and <code>@ObservedObject</code></h3>
+<pre><code>// The ViewModel — pre-iOS 17
+class SearchViewModel: ObservableObject {
+    @Published var results: [Repository] = []   // @Published triggers UI update
+}
+
+struct SearchView: View {
+    @StateObject private var viewModel = SearchViewModel()  // owned — created once
+    // Use @ObservedObject if viewModel is passed in from a parent
+}</code></pre>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Wrapper</th><th>Ownership</th><th>When to use</th></tr></thead>
+<tbody>
+<tr><td><code>@StateObject</code></td><td>View <strong>owns</strong> the object (creates it)</td><td>When the view creates the ViewModel</td></tr>
+<tr><td><code>@ObservedObject</code></td><td>View <strong>observes</strong> an externally-owned object</td><td>When passed from a parent or DI container</td></tr>
+</tbody></table></div>
+<div class="callout callout-danger"><strong>Critical mistake:</strong> Using <code>@ObservedObject</code> for a ViewModel the view creates will cause the ViewModel to be recreated on every parent re-render, losing all state.</div>
+
+<h3><code>@EnvironmentObject</code> and <code>@Environment</code></h3>
+<pre><code>// App-wide shared state
+class AppState: ObservableObject {
+    @Published var isLoggedIn = false
+}
+
+@main
+struct MyApp: App {
+    @StateObject private var appState = AppState()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(appState)  // inject into entire hierarchy
+        }
+    }
+}
+
+// Any descendant view can access it
+struct ProfileView: View {
+    @EnvironmentObject var appState: AppState
+    // crashes at runtime if not injected — test all paths
+}
+
+// Built-in @Environment values
+struct MyView: View {
+    @Environment(\.colorScheme) var colorScheme   // light/dark
+    @Environment(\.dismiss) var dismiss           // dismiss sheet
+    @Environment(\.openURL) var openURL           // open URL in Safari
+}</code></pre>
+
+<hr/>
+
+<!-- 3.3 Core Components -->
+<h2>Module 3.3 — Core SwiftUI Components</h2>
+
+<h3>Layout System</h3>
+<p>SwiftUI layout uses a <strong>parent-proposes, child-decides</strong> negotiation — no XML constraints.</p>
+<pre><code>VStack(alignment: .leading, spacing: 12) {
+    Text("Title").font(.headline)
+    Text("Subtitle").foregroundColor(.secondary)
+}
+
+HStack {
+    Image(systemName: "star.fill")
+    Text("Favorites")
+    Spacer()                          // pushes content to edges
+    Text("42").foregroundColor(.gray)
+}
+
+ZStack(alignment: .bottomTrailing) {  // layers views, alignment for overlap
+    Image("background")
+    Text("Overlay").padding()
+}</code></pre>
+
+<h3><code>List</code> with Full Features</h3>
+<pre><code>struct RepositoryListView: View {
+    @State private var repositories = Repository.samples
+
+    var body: some View {
+        List {
+            Section("Trending") {
+                ForEach(repositories) { repo in
+                    RepositoryRow(repo: repo)
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                delete(repo)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                }
+                .onMove { from, to in
+                    repositories.move(fromOffsets: from, toOffset: to)
+                }
+                .onDelete { offsets in
+                    repositories.remove(atOffsets: offsets)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+}</code></pre>
+
+<h3>NavigationStack with Path-Based Navigation</h3>
+<pre><code>enum AppRoute: Hashable {
+    case repoDetail(Repository)
+    case userProfile(String)
+}
+
+struct ContentView: View {
+    @State private var path: [AppRoute] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            RepositoryListView(onTap: { repo in
+                path.append(.repoDetail(repo))   // programmatic navigation
+            })
+            .navigationTitle("Repositories")
+            .navigationDestination(for: AppRoute.self) { route in
+                switch route {
+                case .repoDetail(let repo):
+                    RepositoryDetailView(repo: repo)
+                case .userProfile(let username):
+                    UserProfileView(username: username)
+                }
+            }
+        }
+    }
+}</code></pre>
+
+<h3>Sheets, Alerts, Confirmation Dialogs</h3>
+<pre><code>struct ContentView: View {
+    @State private var showFilter = false
+    @State private var showDeleteAlert = false
+    @State private var itemToDelete: Item?
+
+    var body: some View {
+        List(items) { item in
+            Text(item.name)
+                .contextMenu {
+                    Button(role: .destructive) {
+                        itemToDelete = item
+                        showDeleteAlert = true
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+        }
+        .toolbar {
+            Button("Filter") { showFilter = true }
+        }
+        .sheet(isPresented: $showFilter) {
+            FilterView()
+        }
+        .alert("Delete item?", isPresented: $showDeleteAlert, presenting: itemToDelete) { item in
+            Button("Delete", role: .destructive) { delete(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text("'\(item.name)' will be permanently removed.")
+        }
+    }
+}</code></pre>
+
+<h3><code>AsyncImage</code> — Network Images</h3>
+<pre><code>AsyncImage(url: URL(string: repo.avatarURL)) { phase in
+    switch phase {
+    case .empty:
+        ProgressView()                           // loading
+    case .success(let image):
+        image
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+            .frame(width: 50, height: 50)
+            .clipShape(Circle())
+    case .failure:
+        Image(systemName: "person.circle.fill") // fallback
+            .foregroundColor(.secondary)
+    @unknown default:
+        EmptyView()
+    }
+}</code></pre>
+
+<hr/>
+
+<!-- 3.4 UIKit Literacy -->
+<h2>Module 3.4 — UIKit Literacy</h2>
+<p>You will encounter UIKit in every production codebase. Read-level understanding is required.</p>
+
+<h3><code>UIViewController</code> Lifecycle</h3>
+<pre><code>class ProfileViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // Called once — set up views, constraints, initial data load
+        setupUI()
+        loadData()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Called every time the view is about to be shown
+        // Refresh data that may have changed
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // View is fully on screen — start animations, analytics tracking
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // About to leave screen — pause timers, cancel pending work
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // View is off screen
+    }
+}</code></pre>
+
+<h3>Wrapping UIKit in SwiftUI (<code>UIViewRepresentable</code>)</h3>
+<pre><code>// Wrap a UIKit view for use in SwiftUI
+struct MapView: UIViewRepresentable {
+    var coordinate: CLLocationCoordinate2D
+
+    // Create the UIKit view — called once
+    func makeUIView(context: Context) -> MKMapView {
+        MKMapView()
+    }
+
+    // Update when SwiftUI state changes
+    func updateUIView(_ mapView: MKMapView, context: Context) {
+        let region = MKCoordinateRegion(
+            center: coordinate,
+            latitudinalMeters: 1000,
+            longitudinalMeters: 1000
+        )
+        mapView.setRegion(region, animated: true)
+    }
+}
+
+// Use it in SwiftUI like any view
+struct ContentView: View {
+    var body: some View {
+        MapView(coordinate: CLLocationCoordinate2D(latitude: 37.33, longitude: -122.01))
+            .frame(height: 300)
+    }
+}</code></pre>
+
+<h3>When UIKit is Still Needed</h3>
+<ul>
+<li>Complex custom <code>UICollectionView</code> layouts (waterfall, circular)</li>
+<li><code>UIPageViewController</code> — paging between view controllers</li>
+<li>Custom camera/media capture (<code>AVCaptureSession</code>)</li>
+<li><code>WKWebView</code> — web content embedding</li>
+<li>Older iOS version support (many SwiftUI features require iOS 15–17+)</li>
+</ul>
+
+<hr/>
+
+<!-- 3.5 Accessibility -->
+<h2>Module 3.5 — Accessibility</h2>
+<div class="callout callout-warn">Accessibility is not optional — it's a legal requirement in many markets and an App Store evaluation criterion.</div>
+
+<h3>Labels and Hints</h3>
+<pre><code>// Buttons with icon-only UI must have labels
+Button(action: favoriteItem) {
+    Image(systemName: "heart")
+}
+.accessibilityLabel("Add to favorites")
+.accessibilityHint("Double-tap to mark this item as a favorite")
+
+// Custom value for sliders/steppers
+Slider(value: $volume, in: 0...1)
+    .accessibilityLabel("Volume")
+    .accessibilityValue("\(Int(volume * 100)) percent")</code></pre>
+
+<h3>Grouping Elements</h3>
+<pre><code>// Group related elements so VoiceOver reads them together
+VStack(alignment: .leading) {
+    Text("Repository name").font(.headline)
+    Text("42 stars").foregroundColor(.secondary)
+}
+.accessibilityElement(children: .combine)
+// VoiceOver reads: "Repository name, 42 stars"</code></pre>
+
+<h3>Dynamic Type</h3>
+<p>Never hardcode font sizes. Use the system's type styles:</p>
+<pre><code>// WRONG
+Text("Title").font(.system(size: 20))
+
+// CORRECT — scales with user's font size preference
+Text("Title").font(.title)
+Text("Body text").font(.body)
+Text("Caption").font(.caption)
+
+// For custom sizes that still scale
+@ScaledMetric var iconSize: CGFloat = 24
+Image(systemName: "star").frame(width: iconSize, height: iconSize)</code></pre>
+
+<h3>Testing Accessibility</h3>
+<ol>
+<li><strong>Xcode Accessibility Inspector</strong> (Xcode → Open Developer Tool → Accessibility Inspector) — inspect elements without a device</li>
+<li><strong>VoiceOver on device</strong> — Settings → Accessibility → VoiceOver, or triple-click side button</li>
+<li><strong>Simulation</strong> — Xcode Simulator → Features → Accessibility → Enable Accessibility Inspector</li>
+</ol>
+
+<hr/>
+
+<!-- Mini-project -->
+<div class="mini-project">
+<h4>Phase 3 Mini-Project: GitHub Explorer (3-Screen App)</h4>
+<p style="color:#93c5fd;font-size:0.87rem">Build a SwiftUI app with:</p>
+<ol>
+<li><strong>Search Screen</strong> — <code>TextField</code> + <code>Button</code>, state: idle / loading / results / error</li>
+<li><strong>Results List</strong> — <code>List</code> with repo rows, <code>AsyncImage</code> for owner avatars, swipe to favorite</li>
+<li><strong>Detail Screen</strong> — star count, description, owner info, external link via <code>Link</code> view</li>
+</ol>
+<p style="color:#93c5fd;font-size:0.87rem;margin-top:0.75rem"><strong>Requirements:</strong></p>
+<ul style="color:#93c5fd">
+<li><code>NavigationStack</code> with typed path routing</li>
+<li>At least one <code>.sheet</code> modal (filters or settings)</li>
+<li>All interactive elements have <code>.accessibilityLabel</code></li>
+<li>All text uses system font styles (no hardcoded sizes)</li>
+<li><code>@Observable</code> ViewModel with typed <code>State</code> enum</li>
+</ul>
+</div>
+
+
+<div class="bottom-nav">
+  <a href="phase2.html" class="btn btn-outline">← Phase 2 — Xcode and the iOS Toolchain</a>
+  <a href="phase4.html" class="btn">Phase 4 — App Architecture: MVVM →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 3 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>

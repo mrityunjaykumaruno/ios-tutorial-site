@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 4 — App Architecture: MVC and MVVM | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="4">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVC &amp; MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 4 — App Architecture: MVC and MVVM</span>
+  <div class="topbar-nav">
+    <a href="phase3.html" class="btn btn-outline btn-sm">← Phase 3 — SwiftUI and UI Fundamentals</a>
+    <a href="phase5.html" class="btn btn-sm">Phase 5 — Networking, Persistence &amp; Concurrency →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>4</span> — App Architecture: MVC and MVVM</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 1.5 weeks</span>
+    <span class="meta-chip"><strong>Goal:</strong> Understand and implement both MVC and MVVM</span>
+    <span class="meta-chip"><strong>Focus:</strong> Clean architecture, DI, navigation</span>
+  </div>
+</div>
+
+<!-- 4.1 MVC -->
+<h2>Module 4.1 — MVC: Model-View-Controller</h2>
+
+<h3>The Three Layers</h3>
+<p>Model-View-Controller is Apple's original iOS architecture pattern. It divides an application into three distinct responsibilities:</p>
+<pre><code>Model  ←→  Controller  ←→  View</code></pre>
+<ul>
+  <li><strong>Model</strong> — data structures and business logic; fetches, transforms, and stores data; has no knowledge of the UI</li>
+  <li><strong>View</strong> — UIKit view objects (<code>UILabel</code>, <code>UIButton</code>, <code>UITableView</code>); purely visual; has no knowledge of the data</li>
+  <li><strong>Controller</strong> — <code>UIViewController</code>; coordinates the Model and View; responds to lifecycle events and user input; delegates real work to the Model layer</li>
+</ul>
+
+<h3>Correct UIKit MVC Example</h3>
+<p>The key to clean MVC is that the <strong>Controller only coordinates — it does not contain business logic</strong>. Network calls live in a Service class (part of the Model layer), not in the <code>UIViewController</code>.</p>
+<pre><code>// Model
+struct User {
+    let id: String
+    let name: String
+    let email: String
+}
+
+// Service (Model layer helper)
+protocol UserServiceProtocol {
+    func fetchUser(id: String) async throws -> User
+}
+
+// Controller
+class UserProfileViewController: UIViewController {
+    private let userId: String
+    private let userService: UserServiceProtocol
+    private var user: User?
+
+    // MARK: — UI components
+    private let nameLabel = UILabel()
+    private let emailLabel = UILabel()
+    private let loadingIndicator = UIActivityIndicatorView(style: .medium)
+
+    init(userId: String, userService: UserServiceProtocol) {
+        self.userId = userId
+        self.userService = userService
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        setupUI()
+        Task { await loadUser() }
+    }
+
+    // MARK: — Business logic delegated to service
+    private func loadUser() async {
+        loadingIndicator.startAnimating()
+        defer { loadingIndicator.stopAnimating() }
+        do {
+            user = try await userService.fetchUser(id: userId)
+            updateUI()
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    private func updateUI() {
+        nameLabel.text = user?.name
+        emailLabel.text = user?.email
+    }
+
+    private func showError(_ message: String) {
+        let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+
+    private func setupUI() { /* Auto Layout setup */ }
+}</code></pre>
+<p>Notice what this controller does <strong>not</strong> contain: no <code>URLSession</code> calls, no <code>JSONDecoder</code>, no raw URL strings. The <code>UserService</code> handles all of that. The controller's job is lifecycle management and coordination.</p>
+
+<h3>When MVC Is Appropriate</h3>
+<ul>
+  <li>Small, focused screens with minimal business logic</li>
+  <li>UIKit projects where the team is already comfortable with MVC</li>
+  <li>Prototypes and quick-turnaround internal tools</li>
+  <li>Screens that are primarily display-only with little interaction</li>
+</ul>
+<div class="callout callout-tip"><strong>Key rule:</strong> In correct MVC, the Controller only coordinates — it does not contain business logic.</div>
+
+<hr/>
+
+<!-- 4.2 Where MVC Breaks Down -->
+<h2>Module 4.2 — Where MVC Breaks Down in Practice</h2>
+
+<h3>The Massive View Controller Problem</h3>
+<p>Clean MVC is achievable in theory. In practice, <code>UIViewController</code> becomes a magnet for logic that has nowhere else obvious to go:</p>
+<ul>
+  <li><code>viewDidLoad</code>, <code>viewWillAppear</code>, and <code>viewDidAppear</code> create natural attachment points for initialization, refresh, and animation logic</li>
+  <li>Inline <code>URLSession</code> calls drift into the Controller because it is where the UI update needs to happen</li>
+  <li>Tight coupling to UIKit makes unit testing nearly impossible — you cannot instantiate a <code>UIViewController</code> without spinning up the full UIKit view hierarchy</li>
+  <li>Each new feature adds a little more to the controller, until it grows to 500–800 lines</li>
+</ul>
+<pre><code>// BAD — typical Massive View Controller
+class UserProfileViewController: UIViewController {
+    var userId: String!
+    var user: User?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        fetchUser()              // networking in view controller
+    }
+
+    func fetchUser() {
+        let url = URL(string: "https://api.example.com/users/\(userId!)")!
+        URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
+            guard let data = data else { return }
+            self?.user = try? JSONDecoder().decode(User.self, from: data)
+            DispatchQueue.main.async {
+                self?.updateUI()   // UI update mixed with networking
+            }
+        }.resume()
+    }
+
+    func updateUI() {
+        nameLabel.text = user?.name
+        emailLabel.text = user?.email
+        avatarImageView.image = downloadImage(user?.avatarURL)  // more networking!
+    }
+    // + navigation, input handling, animations, validation...
+    // This file grows to 800+ lines
+}</code></pre>
+<p><strong>Problems:</strong></p>
+<ul>
+  <li>Cannot unit test — can't instantiate without the full UIKit hierarchy</li>
+  <li>All state is implicit — <code>user</code> could be nil at any point</li>
+  <li>Business logic coupled to UI lifecycle (<code>viewDidLoad</code> triggers the network call)</li>
+  <li>Adding a feature requires understanding the whole controller</li>
+</ul>
+
+<div class="callout callout-warn"><strong>You will read MVC code in every existing iOS codebase. Know it well. For new code, prefer MVVM.</strong> The MVC pattern itself is not wrong — the UIKit platform makes it very easy to violate it. MVVM is harder to abuse because the ViewModel has no UIKit lifecycle to attach logic to.</div>
+
+<h3>Other Patterns You'll Encounter</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Pattern</th><th>Key idea</th><th>When you'll see it</th></tr></thead>
+<tbody>
+<tr><td>MVC</td><td>Controller coordinates</td><td>Legacy UIKit codebases</td></tr>
+<tr><td>MVVM</td><td>ViewModel holds all logic</td><td>Most modern SwiftUI apps</td></tr>
+<tr><td>VIPER</td><td>5 layers: View, Interactor, Presenter, Entity, Router</td><td>Large UIKit teams</td></tr>
+<tr><td>TCA</td><td>Unidirectional data flow, reducers</td><td>Advanced SwiftUI teams</td></tr>
+<tr><td>Clean Architecture</td><td>Use cases + repositories + domain layer</td><td>Enterprise apps</td></tr>
+</tbody></table></div>
+<div class="callout callout-tip"><strong>For this training: MVVM is the correct default.</strong> Understand the others enough to recognize them in code review.</div>
+
+<hr/>
+
+<!-- 4.3 MVVM -->
+<h2>Module 4.3 — MVVM: Model-View-ViewModel</h2>
+
+<h3>MVC vs MVVM at a Glance</h3>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>MVC</th><th>MVVM</th></tr></thead>
+<tbody>
+<tr><td>UI framework</td><td>UIKit (primarily)</td><td>SwiftUI (primarily)</td></tr>
+<tr><td>State holder</td><td>UIViewController</td><td>ViewModel (<code>@Observable</code>)</td></tr>
+<tr><td>Business logic</td><td>Mixed into Controller</td><td>ViewModel only</td></tr>
+<tr><td>Unit testable</td><td>Difficult (UIKit dependency)</td><td>Yes (no SwiftUI import)</td></tr>
+<tr><td>Data binding</td><td>Manual (<code>updateUI()</code> calls)</td><td>Automatic (property observation)</td></tr>
+<tr><td>Best for</td><td>UIKit screens, quick prototypes</td><td>New SwiftUI development</td></tr>
+</tbody></table></div>
+
+<h3>Architecture Diagram</h3>
+<pre><code>┌─────────────────────────────────────────────────────────┐
+│                    SwiftUI View                         │
+│  • Renders state                                        │
+│  • Sends user actions to ViewModel                      │
+│  • No business logic                                    │
+└─────────────────────┬───────────────────────────────────┘
+                      │ observes @Observable
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│                    ViewModel                            │
+│  • Holds view state (enum)                              │
+│  • Orchestrates service calls                           │
+│  • No SwiftUI imports                                   │
+│  • Fully unit-testable                                  │
+└─────────────────────┬───────────────────────────────────┘
+                      │ calls via protocol
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│               Service / Repository                      │
+│  • Network calls, database reads/writes                 │
+│  • Returns domain types                                 │
+│  • Protocol-based for testability                       │
+└─────────────────────────────────────────────────────────┘</code></pre>
+
+<h3>The Typed State Enum Pattern</h3>
+<pre><code>// WRONG — multiple Boolean flags create impossible states
+var isLoading = false
+var hasError = false
+var errorMessage = ""
+var users: [User] = []
+// isLoading=true + hasError=true is an impossible state
+// But your UI must handle it, creating bugs
+
+// CORRECT — single typed enum: only valid combinations exist
+enum ViewState {
+    case idle
+    case loading
+    case loaded([User])
+    case error(String)
+}</code></pre>
+
+<h3>Complete MVVM Example</h3>
+<pre><code>// MARK: — Service Protocol (seam for testing)
+protocol UserServiceProtocol {
+    func fetchUsers() async throws -> [User]
+}
+
+// MARK: — Production Service
+final class UserService: UserServiceProtocol {
+    func fetchUsers() async throws -> [User] {
+        let url = URL(string: "https://api.example.com/users")!
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode([User].self, from: data)
+    }
+}
+
+// MARK: — ViewModel (no SwiftUI import)
+@Observable
+@MainActor
+final class UserListViewModel {
+    enum State: Equatable {
+        case idle
+        case loading
+        case loaded([User])
+        case error(String)
+    }
+
+    private(set) var state: State = .idle
+    private let userService: any UserServiceProtocol
+
+    init(userService: any UserServiceProtocol) {
+        self.userService = userService
+    }
+
+    func loadUsers() async {
+        state = .loading
+        do {
+            let users = try await userService.fetchUsers()
+            state = .loaded(users)
+        } catch {
+            state = .error(error.localizedDescription)
+        }
+    }
+
+    func retry() async {
+        await loadUsers()
+    }
+}
+
+// MARK: — SwiftUI View (no business logic)
+struct UserListView: View {
+    @State private var viewModel = UserListViewModel(
+        userService: UserService()
+    )
+
+    var body: some View {
+        Group {
+            switch viewModel.state {
+            case .idle:
+                EmptyView()
+            case .loading:
+                ProgressView("Loading users...")
+            case .loaded(let users):
+                List(users) { user in UserRow(user: user) }
+            case .error(let message):
+                VStack(spacing: 16) {
+                    Text("Error: \(message)")
+                    Button("Retry") {
+                        Task { await viewModel.retry() }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Users")
+        .task { await viewModel.loadUsers() }
+    }
+}</code></pre>
+
+<h3><code>@MainActor</code> on ViewModel</h3>
+<p>Mark the ViewModel <code>@MainActor</code> when it drives UI state updates. All state mutations happen on the main thread — no <code>DispatchQueue.main.async</code> needed:</p>
+<pre><code>@MainActor
+final class MyViewModel {
+    var data: [Item] = []     // all mutations are on main thread — safe
+
+    func load() async {
+        let items = try? await service.fetchItems()
+        data = items ?? []    // safe — @MainActor guarantees main thread
+    }
+}</code></pre>
+
+<hr/>
+
+<!-- 4.4 Dependency Injection -->
+<h2>Module 4.4 — Dependency Injection on iOS</h2>
+
+<h3>Why DI Matters</h3>
+<pre><code>// WRONG — hard dependency on production service
+final class UserListViewModel {
+    private let service = UserService()   // cannot swap for testing
+}
+
+// CORRECT — dependency injected via protocol
+final class UserListViewModel {
+    private let service: any UserServiceProtocol
+    init(service: any UserServiceProtocol) {
+        self.service = service
+    }
+}
+
+// Production
+let vm = UserListViewModel(service: UserService())
+
+// Tests
+let vm = UserListViewModel(service: FakeUserService())</code></pre>
+
+<div class="callout callout-tip"><strong>Key point:</strong> iOS has no DI container by default. You wire dependencies manually in the composition root. This is a feature — explicit, visible, no magic.</div>
+
+<h3>Composition Root</h3>
+<p>The single place where all dependencies are created and wired together — the <code>@main App</code> struct:</p>
+<pre><code>@main
+struct MyApp: App {
+    private let networkClient = NetworkClient()
+    private let userService: UserServiceProtocol
+
+    init() {
+        userService = UserService(networkClient: networkClient)
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            UserListView(
+                viewModel: UserListViewModel(userService: userService)
+            )
+        }
+    }
+}</code></pre>
+
+<h3>SwiftUI Environment DI</h3>
+<p>For dependencies that need to flow deep into the view hierarchy:</p>
+<pre><code>// Define a custom environment key
+private struct UserServiceKey: EnvironmentKey {
+    static let defaultValue: any UserServiceProtocol = UserService()
+}
+
+extension EnvironmentValues {
+    var userService: any UserServiceProtocol {
+        get { self[UserServiceKey.self] }
+        set { self[UserServiceKey.self] = newValue }
+    }
+}
+
+// Inject at a high level
+ContentView()
+    .environment(\.userService, UserService())
+
+// Access anywhere below
+struct SomeDeepView: View {
+    @Environment(\.userService) var userService
+}</code></pre>
+
+<h3>Test Fake (Not a Mock)</h3>
+<pre><code>// Protocol-based fake — no mocking framework needed
+final class FakeUserService: UserServiceProtocol {
+    var stubbedUsers: [User] = []
+    var shouldThrow = false
+    var callCount = 0
+
+    func fetchUsers() async throws -> [User] {
+        callCount += 1
+        if shouldThrow { throw URLError(.notConnectedToInternet) }
+        return stubbedUsers
+    }
+}
+
+// Test
+func test_loadUsers_whenServiceSucceeds_stateIsLoaded() async {
+    let fake = FakeUserService()
+    fake.stubbedUsers = [User(id: "1", name: "Alice")]
+    let vm = UserListViewModel(userService: fake)
+
+    await vm.loadUsers()
+
+    XCTAssertEqual(vm.state, .loaded([User(id: "1", name: "Alice")]))
+}</code></pre>
+
+<hr/>
+
+<!-- 4.5 Navigation Architecture -->
+<h2>Module 4.5 — Navigation Architecture</h2>
+
+<h3>Why Navigation Needs Architecture</h3>
+<p>Naive navigation: each view directly creates and pushes the next view, creating tight coupling. Changing a screen requires changes in all views that navigate to it. Better: centralize navigation state in a typed path.</p>
+
+<h3>Typed <code>NavigationStack</code></h3>
+<pre><code>// Define all possible routes
+enum AppRoute: Hashable {
+    case repositoryDetail(Repository)
+    case userProfile(username: String)
+    case settings
+}
+
+// Navigation state lives at the root
+@Observable
+final class NavigationState {
+    var path: [AppRoute] = []
+
+    func navigate(to route: AppRoute) {
+        path.append(route)
+    }
+
+    func navigateToRoot() {
+        path.removeAll()
+    }
+}
+
+// Root view manages navigation
+struct RootView: View {
+    @State private var navigation = NavigationState()
+
+    var body: some View {
+        NavigationStack(path: $navigation.path) {
+            RepositoryListView()
+                .environment(navigation)
+                .navigationDestination(for: AppRoute.self) { route in
+                    switch route {
+                    case .repositoryDetail(let repo):
+                        RepositoryDetailView(repo: repo)
+                    case .userProfile(let username):
+                        UserProfileView(username: username)
+                    case .settings:
+                        SettingsView()
+                    }
+                }
+        }
+    }
+}
+
+// Child view navigates by mutating shared navigation state
+struct RepositoryListView: View {
+    @Environment(NavigationState.self) var navigation
+
+    var body: some View {
+        List(repositories) { repo in
+            Button(repo.name) {
+                navigation.navigate(to: .repositoryDetail(repo))
+            }
+        }
+    }
+}</code></pre>
+
+<h3>Deep Linking</h3>
+<p>With a typed path, deep links map directly to navigation state:</p>
+<pre><code>// Handle a URL like: myapp://repository/swift-algorithms
+func handle(url: URL) {
+    guard url.scheme == "myapp",
+          url.host == "repository",
+          let name = url.pathComponents.last else { return }
+
+    if let repo = repositories.first(where: { $0.name == name }) {
+        navigation.path = [.repositoryDetail(repo)]
+    }
+}</code></pre>
+
+<h3>Sheet Management — Typed Enum</h3>
+<p>Avoid multiple <code>@State</code> booleans for different sheets. Use an enum to model which sheet is presented:</p>
+<pre><code>enum ActiveSheet: Identifiable {
+    case filter
+    case share(Repository)
+    case settings
+
+    var id: String {
+        switch self {
+        case .filter: return "filter"
+        case .share: return "share"
+        case .settings: return "settings"
+        }
+    }
+}
+
+struct ContentView: View {
+    @State private var activeSheet: ActiveSheet?
+
+    var body: some View {
+        List { /* ... */ }
+            .toolbar {
+                Button("Filter") { activeSheet = .filter }
+                Button("Settings") { activeSheet = .settings }
+            }
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .filter: FilterView()
+                case .share(let repo): ShareView(repo: repo)
+                case .settings: SettingsView()
+                }
+            }
+    }
+}</code></pre>
+
+<hr/>
+
+<!-- Mini-project -->
+<div class="mini-project">
+<h4>Phase 4 Mini-Project: Architecture Comparison</h4>
+<p style="color:#93c5fd;font-size:0.87rem"><strong>Part A — MVC:</strong> Build a clean UIKit <code>UserProfileViewController</code> that:</p>
+<ol>
+<li>Takes <code>userId</code> and a <code>UserServiceProtocol</code> in its initializer (constructor DI)</li>
+<li>Displays a user's name, email, and avatar</li>
+<li>Shows a <code>UIActivityIndicatorView</code> while loading</li>
+<li>Presents a <code>UIAlertController</code> on error</li>
+<li>Contains ZERO inline <code>URLSession</code> calls — all network work is in <code>UserService</code></li>
+</ol>
+<p style="color:#93c5fd;font-size:0.87rem;margin-top:0.75rem"><strong>Part B — MVVM:</strong> Refactor Phase 3's GitHub Explorer using:</p>
+<ol>
+<li><code>SearchViewModel</code> with a typed <code>State</code> enum (idle / loading / loaded / error)</li>
+<li><code>SearchServiceProtocol</code> injected via constructor</li>
+<li>Typed <code>NavigationStack</code> with an <code>AppRoute</code> enum</li>
+<li>Sheet management with an <code>ActiveSheet</code> enum</li>
+</ol>
+<p style="color:#93c5fd;font-size:0.87rem;margin-top:0.75rem"><strong>Definition of done:</strong></p>
+<ul style="color:#93c5fd;font-size:0.87rem">
+<li>Part A: The <code>UIViewController</code> can be unit-tested by passing a <code>FakeUserService</code></li>
+<li>Part B: View files contain zero business logic; ViewModel has <strong>no <code>import SwiftUI</code></strong></li>
+</ul>
+</div>
+
+<div class="bottom-nav">
+  <a href="phase3.html" class="btn btn-outline">← Phase 3 — SwiftUI and UI Fundamentals</a>
+  <a href="phase5.html" class="btn">Phase 5 — Networking, Persistence &amp; Concurrency →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 4 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>

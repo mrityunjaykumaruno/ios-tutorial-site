@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 7 — App Submission | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="7">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode &amp; iOS Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI Fundamentals</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>App Architecture: MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking, Persistence &amp; Concurrency</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing Basics</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+<main>
+
+<nav class="topbar">
+  <span class="topbar-title">Phase 7 — App Submission</span>
+  <div class="topbar-nav">
+    <a href="phase6.html" class="btn btn-outline btn-sm">← Phase 6</a>
+  </div>
+</nav>
+
+<div id="phase7" class="phase-panel">
+
+<div class="phase-hero">
+  <h1>Phase <span>7</span> — App Submission</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 3–5 days</span>
+    <span class="meta-chip"><strong>Goal:</strong> Development build to App Store</span>
+    <span class="meta-chip"><strong>Focus:</strong> Code signing, TestFlight, App Review, Fastlane</span>
+  </div>
+</div>
+
+<!-- 7.1 Code Signing -->
+<h2>Module 7.1 — Code Signing and Provisioning (Deep Dive)</h2>
+
+<h3>Why Code Signing Exists</h3>
+<p>iOS devices only run apps that Apple's systems have authorized. Code signing proves three things:</p>
+<ol>
+<li><strong>Who built</strong> the binary (certificate)</li>
+<li>The binary <strong>hasn't been tampered</strong> with since signing</li>
+<li>The app is <strong>allowed to run on this device</strong> with these capabilities (provisioning profile)</li>
+</ol>
+
+<h3>The Three Components</h3>
+
+<h4>1. Certificate</h4>
+<p>A cryptographic identity. Two kinds:</p>
+<ul>
+<li><strong>Development certificate</strong> — run apps during development on registered devices</li>
+<li><strong>Distribution certificate</strong> — build for TestFlight and App Store</li>
+</ul>
+<p>Certificates are tied to your Apple Developer account and live in your Mac's <strong>Keychain</strong>. If you lose the private key (e.g., move to a new Mac without transferring), you must revoke and recreate.</p>
+<div class="callout callout-info"><strong>Creating:</strong> Apple Developer portal → Certificates, IDs &amp; Profiles → Certificates → +</div>
+
+<h4>2. Provisioning Profile</h4>
+<p>A <code>.mobileprovision</code> file embedded in the app bundle at build time, tying together:</p>
+<ul>
+<li><strong>App ID</strong> (bundle identifier)</li>
+<li><strong>Certificate</strong> (who signed it)</li>
+<li><strong>Device UDIDs</strong> (which devices can run it — for development/ad hoc only)</li>
+<li><strong>Entitlements</strong> (what capabilities are granted)</li>
+</ul>
+<div class="table-wrap"><table>
+<thead><tr><th>Profile type</th><th>Use case</th><th>Requires registered devices</th></tr></thead>
+<tbody>
+<tr><td>Development</td><td>Running on device during development</td><td>Yes</td></tr>
+<tr><td>Ad Hoc</td><td>Distribution to specific test devices</td><td>Yes (up to 100)</td></tr>
+<tr><td>App Store</td><td>TestFlight and App Store submission</td><td>No</td></tr>
+<tr><td>Enterprise</td><td>Internal distribution (large companies)</td><td>No</td></tr>
+</tbody></table></div>
+
+<h4>3. Entitlements</h4>
+<p>An XML file listing OS capabilities granted to the app:</p>
+<pre><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;plist version="1.0"&gt;
+&lt;dict&gt;
+    &lt;key&gt;aps-environment&lt;/key&gt;
+    &lt;string&gt;production&lt;/string&gt;           &lt;!-- Push notifications --&gt;
+    &lt;key&gt;com.apple.developer.icloud-container-identifiers&lt;/key&gt;
+    &lt;array&gt;
+        &lt;string&gt;iCloud.com.mycompany.myapp&lt;/string&gt;
+    &lt;/array&gt;
+    &lt;key&gt;keychain-access-groups&lt;/key&gt;
+    &lt;array&gt;
+        &lt;string&gt;$(AppIdentifierPrefix)com.mycompany.myapp&lt;/string&gt;
+    &lt;/array&gt;
+&lt;/dict&gt;
+&lt;/plist&gt;</code></pre>
+
+<h3>Automatic vs Manual Signing</h3>
+<h4>Automatic signing</h4>
+<p>Xcode creates and manages certificates and profiles automatically. Best for individual developers and small teams. Enable: Target → Signing &amp; Capabilities → Automatically manage signing ✅</p>
+<div class="callout callout-warn"><strong>Limitation:</strong> Breaks in CI environments where Xcode can't authenticate interactively. Use manual signing or <code>fastlane match</code> for CI.</div>
+
+<h4>Manual signing (required for CI)</h4>
+<pre><code># Export signing identity from your Mac's Keychain
+security export -k ~/Library/Keychains/login.keychain-db \
+    -t certs -f pkcs12 -P password -o certificate.p12
+
+# Import on CI machine
+security import certificate.p12 -P password -A</code></pre>
+
+<h3>Common Signing Errors and Fixes</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Error</th><th>Cause</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>"No signing certificate found"</td><td>Certificate not in Keychain</td><td>Import the <code>.p12</code> or re-create in Dev portal</td></tr>
+<tr><td>"Profile doesn't match"</td><td>Bundle ID mismatch</td><td>Check target Bundle ID matches profile's App ID</td></tr>
+<tr><td>"Provisioning profile expired"</td><td>1-year expiry reached</td><td>Regenerate profile in Dev portal</td></tr>
+<tr><td>"Device not included in profile"</td><td>UDID not registered</td><td>Add device in Dev portal, regenerate profile</td></tr>
+<tr><td>"Entitlements don't match"</td><td>Capability in code not in profile</td><td>Regenerate profile after enabling capability</td></tr>
+</tbody></table></div>
+
+<hr/>
+
+<!-- 7.2 Build Configurations -->
+<h2>Module 7.2 — Build Configurations for Distribution</h2>
+
+<h3>Debug vs Release Differences</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Debug</th><th>Release</th></tr></thead>
+<tbody>
+<tr><td>Swift optimization</td><td><code>-Onone</code> (no optimization)</td><td><code>-O</code> (whole-module optimization)</td></tr>
+<tr><td>Assertions (<code>assert()</code>, <code>precondition()</code>)</td><td>Active</td><td>Disabled</td></tr>
+<tr><td><code>DEBUG</code> compile flag</td><td>✅ Set</td><td>❌ Not set</td></tr>
+<tr><td>Debug symbols in binary</td><td>✅ Full</td><td>❌ Stripped (stored in dSYM)</td></tr>
+</tbody></table></div>
+
+<h3>dSYM Files — Crash Symbolication</h3>
+<p>When a release app crashes, the crash log contains memory addresses — not readable function names. A <strong>dSYM</strong> (debug symbol) file maps those addresses back to your source code.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Without dSYM</th><th>With dSYM</th></tr></thead>
+<tbody>
+<tr><td><code>0 MyApp 0x000000010042b4a8 0x100000000 + 4371624</code></td><td><code>0 MyApp 0x000000010042b4a8 -[UserService fetchUser:] + 48</code></td></tr>
+</tbody></table></div>
+<ul>
+<li>Xcode archives include the dSYM automatically</li>
+<li>Upload to App Store Connect with the binary — Xcode Organizer does this</li>
+<li><strong>Never delete old dSYMs</strong> — needed to symbolicate crashes from old versions</li>
+<li>Store in Xcode Organizer → Archives or a CI artifact store</li>
+</ul>
+
+<h3>App Version and Build Number</h3>
+<pre><code>&lt;!-- Info.plist --&gt;
+&lt;key&gt;CFBundleShortVersionString&lt;/key&gt;
+&lt;string&gt;2.3.1&lt;/string&gt;       &lt;!-- User-facing: Major.Minor.Patch --&gt;
+
+&lt;key&gt;CFBundleVersion&lt;/key&gt;
+&lt;string&gt;147&lt;/string&gt;         &lt;!-- Must increment for every upload --&gt;</code></pre>
+<ul>
+<li><code>CFBundleShortVersionString</code> — shown to users in the App Store</li>
+<li><code>CFBundleVersion</code> — must be monotonically increasing with each submission</li>
+<li>You can reuse a marketing version with a new build number (e.g., 2.3.1 build 147 → 2.3.1 build 148 for a hotfix)</li>
+<li>Automate incrementing in CI: <code>xcrun agvtool next-version -all</code></li>
+</ul>
+
+<h3>Privacy Manifest (<code>PrivacyInfo.xcprivacy</code>)</h3>
+<p>Required since Spring 2024. Declares what privacy-sensitive APIs your app uses and why. Apps missing this for required APIs are rejected during review.</p>
+<pre><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;plist version="1.0"&gt;
+&lt;dict&gt;
+    &lt;key&gt;NSPrivacyTracking&lt;/key&gt;
+    &lt;false/&gt;
+    &lt;key&gt;NSPrivacyTrackingDomains&lt;/key&gt;
+    &lt;array/&gt;
+    &lt;key&gt;NSPrivacyCollectedDataTypes&lt;/key&gt;
+    &lt;array&gt;
+        &lt;dict&gt;
+            &lt;key&gt;NSPrivacyCollectedDataType&lt;/key&gt;
+            &lt;string&gt;NSPrivacyCollectedDataTypeName&lt;/string&gt;
+            &lt;key&gt;NSPrivacyCollectedDataTypeLinked&lt;/key&gt;
+            &lt;true/&gt;
+            &lt;key&gt;NSPrivacyCollectedDataTypePurposes&lt;/key&gt;
+            &lt;array&gt;
+                &lt;string&gt;NSPrivacyCollectedDataTypePurposeAppFunctionality&lt;/string&gt;
+            &lt;/array&gt;
+        &lt;/dict&gt;
+    &lt;/array&gt;
+    &lt;key&gt;NSPrivacyAccessedAPITypes&lt;/key&gt;
+    &lt;array&gt;
+        &lt;dict&gt;
+            &lt;key&gt;NSPrivacyAccessedAPIType&lt;/key&gt;
+            &lt;string&gt;NSPrivacyAccessedAPICategoryUserDefaults&lt;/string&gt;
+            &lt;key&gt;NSPrivacyAccessedAPITypeReasons&lt;/key&gt;
+            &lt;array&gt;
+                &lt;string&gt;CA92.1&lt;/string&gt;
+            &lt;/array&gt;
+        &lt;/dict&gt;
+    &lt;/array&gt;
+&lt;/dict&gt;
+&lt;/plist&gt;</code></pre>
+
+<hr/>
+
+<!-- 7.3 TestFlight -->
+<h2>Module 7.3 — TestFlight</h2>
+
+<h3>Archive Workflow</h3>
+<ol>
+<li>Select <strong>"Any iOS Device (arm64)"</strong> as the build destination — not a simulator</li>
+<li><strong>Product → Archive</strong> (⌘⇧B won't archive — use the menu)</li>
+<li>Xcode builds a Release archive and opens the <strong>Organizer</strong> window</li>
+<li><strong>Validate App</strong> — Xcode checks signing, entitlements, and App Store rules locally</li>
+<li><strong>Distribute App → App Store Connect → Upload</strong></li>
+<li>App Store Connect processes the build (5–30 minutes)</li>
+</ol>
+
+<h3>Internal vs External Testers</h3>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>Internal</th><th>External</th></tr></thead>
+<tbody>
+<tr><td>Who</td><td>Your Apple Developer team members</td><td>Anyone with email invite</td></tr>
+<tr><td>Maximum</td><td>100 testers</td><td>10,000 testers</td></tr>
+<tr><td>Review required</td><td>❌ No</td><td>✅ Beta App Review (1–2 days)</td></tr>
+<tr><td>Build expiry</td><td>90 days</td><td>90 days</td></tr>
+<tr><td>Multiple builds</td><td>All uploaded builds available</td><td>One active build per group</td></tr>
+</tbody></table></div>
+<div class="callout callout-tip"><strong>First upload from a new app</strong> requires completing App Store Connect setup: app name, primary language, bundle ID, SKU, categories, and privacy policy URL.</div>
+
+<h3>Managing Builds</h3>
+<p>Navigate to: <strong>App Store Connect → My Apps → [Your App] → TestFlight</strong></p>
+<ul>
+<li>Each build appears after processing (~15 minutes)</li>
+<li>Add builds to internal/external tester groups</li>
+<li>External builds need Beta App Review — submit ahead of your deadline</li>
+<li>Enable <strong>automatic distribution</strong> so new builds reach groups without manual promotion</li>
+<li>Builds expire after <strong>90 days</strong> — testers must update or reinstall</li>
+</ul>
+
+<h3>Collecting Feedback</h3>
+<p>Testers send feedback from the TestFlight app — screenshot + annotation + text. View in App Store Connect → TestFlight → Feedback.</p>
+<p>Crash reports from TestFlight testers appear in <strong>Xcode → Window → Organizer → Crashes</strong>.</p>
+
+<hr/>
+
+<!-- 7.4 Submission Checklist -->
+<h2>Module 7.4 — App Store Submission Checklist</h2>
+<p>Work through this before every submission. A missed item can mean a 1–7 day delay.</p>
+
+<h3>Assets</h3>
+<ul>
+<li>App icon: 1024×1024px PNG, no alpha, no rounded corners (Xcode adds them)</li>
+<li>Launch screen configured (<code>LaunchScreen.storyboard</code> or <code>Info.plist</code> <code>UILaunchScreen</code> key)</li>
+<li>Screenshots: for iPhone (6.9" and 6.5") and iPad if supported</li>
+<li>App Preview videos (optional but recommended for discoverability)</li>
+</ul>
+
+<h3>Privacy and Permissions</h3>
+<ul>
+<li>Every permission used has a usage description in <code>Info.plist</code>:
+  <ul>
+    <li><code>NSCameraUsageDescription</code> — why the app needs camera</li>
+    <li><code>NSLocationWhenInUseUsageDescription</code> — why it needs location</li>
+    <li><code>NSContactsUsageDescription</code> — why it needs contacts</li>
+  </ul>
+</li>
+<li>Privacy manifest (<code>PrivacyInfo.xcprivacy</code>) complete</li>
+<li>Privacy nutrition labels completed honestly in App Store Connect</li>
+<li>No permissions requested that are not actually used</li>
+</ul>
+
+<h3>Technical</h3>
+<ul>
+<li>App does not crash on launch — test on oldest supported iOS version</li>
+<li>App works in airplane mode — no crash, graceful offline state</li>
+<li>App works when user denies every permission — no crash</li>
+<li>No use of private/undocumented APIs (automated scan at review)</li>
+<li>64-bit only binary (32-bit not supported since iOS 11)</li>
+</ul>
+
+<h3>Content and Metadata</h3>
+<ul>
+<li>App name, subtitle, description filled in App Store Connect</li>
+<li>Keywords (100 character limit — make them count)</li>
+<li>Support URL and privacy policy URL accessible</li>
+<li>Age rating questionnaire answered accurately</li>
+<li>If login required: demo account credentials in App Review notes</li>
+</ul>
+
+<h3>Common Rejection Reasons</h3>
+<ol>
+<li>Crashes during review</li>
+<li>Broken links (support URL, privacy policy)</li>
+<li>Permissions not used (requesting camera but never using it)</li>
+<li>Missing demo credentials for login-required features</li>
+<li>Placeholder content left in</li>
+<li>Privacy manifest missing for required APIs</li>
+<li>App does not work as described in metadata</li>
+</ol>
+
+<hr/>
+
+<!-- 7.5 Fastlane -->
+<h2>Module 7.5 — Fastlane</h2>
+<p>Fastlane is the standard automation tool for iOS release workflows.</p>
+
+<h3>Installation</h3>
+<pre><code># Using Homebrew (recommended)
+brew install fastlane
+
+# Or Bundler (for reproducible versions across the team)
+gem install bundler
+bundle init
+# Add to Gemfile: gem "fastlane"
+bundle install
+bundle exec fastlane init</code></pre>
+
+<h3><code>Fastfile</code> Structure</h3>
+<pre><code># fastlane/Fastfile
+default_platform(:ios)
+
+platform :ios do
+
+  desc "Run all tests"
+  lane :test do
+    scan(
+      scheme: "MyApp",
+      device: "iPhone 16",
+      clean: true,
+      output_files: "test_results.xml"
+    )
+  end
+
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    match(type: "appstore")                          # sync signing certs
+
+    increment_build_number(
+      build_number: latest_testflight_build_number + 1
+    )
+
+    gym(
+      scheme: "MyApp",
+      configuration: "Release",
+      output_directory: "./build",
+      export_method: "app-store"
+    )
+
+    pilot(
+      skip_waiting_for_build_processing: false,
+      changelog: "Bug fixes and performance improvements"
+    )
+  end
+
+  desc "Submit to App Store"
+  lane :release do
+    match(type: "appstore")
+    gym(scheme: "MyApp", configuration: "Release")
+    deliver(
+      submit_for_review: true,
+      automatic_release: false,
+      force: true
+    )
+  end
+
+  error do |lane, exception|
+    slack(message: "#{lane} failed: #{exception.message}", success: false)
+  end
+
+end</code></pre>
+
+<h3><code>match</code> — Code Signing for Teams</h3>
+<p><code>match</code> stores certificates and provisioning profiles in an encrypted Git repository, shared across the team:</p>
+<pre><code># First-time setup
+fastlane match init
+# → Enter the Git repo URL where certs will be stored
+# → Enter a passphrase (share securely with team)
+
+# Create/sync development certificates
+fastlane match development
+
+# Create/sync App Store certificates
+fastlane match appstore
+
+# CI — read-only, no interactive prompts
+fastlane match appstore --readonly</code></pre>
+<div class="callout callout-tip"><strong>Why <code>match</code>:</strong> Everyone on the team uses the same certificate — no "works on my Mac" signing issues. CI machines get certs via the encrypted Git repo with no interactive auth. To reset: <code>fastlane match nuke</code> then <code>fastlane match appstore</code>.</div>
+
+<h3><code>gym</code> (Build)</h3>
+<pre><code>gym(
+  scheme: "MyApp",
+  configuration: "Release",
+  output_directory: "./build",
+  output_name: "MyApp.ipa",
+  export_method: "app-store",   # or "ad-hoc", "development", "enterprise"
+  include_symbols: true,        # includes dSYM in output
+  include_bitcode: false        # bitcode deprecated in Xcode 14+
+)</code></pre>
+
+<h3>GitHub Actions Integration</h3>
+<pre><code># .github/workflows/testflight.yml
+name: TestFlight Deploy
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+
+      - name: Install Fastlane
+        run: bundle install
+
+      - name: Fetch signing certificates
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_TOKEN }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: bundle exec fastlane match appstore --readonly
+
+      - name: Build and upload to TestFlight
+        env:
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: bundle exec fastlane beta</code></pre>
+
+<div class="callout callout-info"><strong>Required GitHub secrets:</strong>
+<ul style="margin-top:0.5rem">
+<li><code>MATCH_PASSWORD</code> — passphrase for the match certificates repo</li>
+<li><code>MATCH_GIT_TOKEN</code> — base64-encoded <code>username:token</code> for the certs Git repo</li>
+<li><code>ASC_KEY_ID</code> / <code>ASC_ISSUER_ID</code> / <code>ASC_PRIVATE_KEY</code> — App Store Connect API key (preferred over Apple ID + password)</li>
+</ul></div>
+
+<hr/>
+
+<!-- Deliverable -->
+<div class="mini-project">
+<h4>Phase 7 Deliverable</h4>
+<ol>
+<li>Archive the GitHub Explorer app and upload to TestFlight</li>
+<li>Invite at least one internal tester — confirm they can install the build</li>
+<li>Complete the App Store submission checklist — all items verified</li>
+<li>Set up a basic <code>Fastfile</code> with <code>test</code> and <code>beta</code> lanes</li>
+<li>Write a one-page runbook: <em>"How to release a new build from a clean Mac"</em></li>
+</ol>
+</div>
+
+</div><!-- /phase7 -->
+
+<div class="bottom-nav">
+  <a href="phase6.html" class="btn btn-outline">← Phase 6 — Testing Basics</a>
+  <span style="color:var(--muted);font-size:0.9rem">You've completed the course!</span>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 7 of 7</footer>
+
+</main>
+</div>
+
+<script src="../js/app.js"></script>
+</body>
+</html>

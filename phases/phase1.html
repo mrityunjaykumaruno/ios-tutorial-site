@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Phase 1 — Swift Language Fundamentals | iOS Training</title>
+<link rel="stylesheet" href="../css/styles.css"/>
+</head>
+<body data-phase="1">
+
+<button class="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+<div class="sidebar-overlay"></div>
+<nav class="sidebar">
+  <div class="sidebar-header"><a href="../index.html">iOS Training</a></div>
+  <a href="phase0.html" data-phase="0"><span class="nav-badge">0</span>Environment Setup</a>
+  <a href="phase1.html" data-phase="1"><span class="nav-badge">1</span>Swift Fundamentals</a>
+  <a href="phase2.html" data-phase="2"><span class="nav-badge">2</span>Xcode Toolchain</a>
+  <a href="phase3.html" data-phase="3"><span class="nav-badge">3</span>SwiftUI &amp; UI</a>
+  <a href="phase4.html" data-phase="4"><span class="nav-badge">4</span>Architecture MVVM</a>
+  <a href="phase5.html" data-phase="5"><span class="nav-badge">5</span>Networking &amp; Data</a>
+  <a href="phase6.html" data-phase="6"><span class="nav-badge">6</span>Testing</a>
+  <a href="phase7.html" data-phase="7"><span class="nav-badge">7</span>App Submission</a>
+</nav>
+
+<div class="main">
+
+<main>
+<nav class="topbar">
+  <span class="topbar-title">Phase 1 — Swift Language Fundamentals</span>
+  <div class="topbar-nav">
+    <a href="phase0.html" class="btn btn-outline btn-sm">← Phase 0 — Environment Setup</a>
+    <a href="phase2.html" class="btn btn-sm">Phase 2 — Xcode and the iOS Toolchain →</a>
+  </div>
+</nav>
+
+<div class="phase-hero">
+  <h1>Phase <span>1</span> — Swift Language Fundamentals</h1>
+  <div class="phase-meta">
+    <span class="meta-chip"><strong>Duration:</strong> 2.5 weeks</span>
+    <span class="meta-chip"><strong>Goal:</strong> Read and write idiomatic Swift</span>
+    <span class="meta-chip"><strong>Focus:</strong> Understand <em>why</em> Swift works the way it does</span>
+  </div>
+</div>
+
+<!-- 1.1 Type System -->
+<h2>Module 1.1 — Type System and Declarations</h2>
+
+<h3><code>let</code> vs <code>var</code></h3>
+<pre><code>let name = "Alice"       // constant — cannot be reassigned
+var age = 30             // variable — can be reassigned
+age = 31                 // ✅ OK
+name = "Bob"             // ❌ Compiler error</code></pre>
+
+<p>In Swift, <code>let</code> is the <strong>default</strong>. Use <code>var</code> only when you know the value will change. The compiler warns you if you use <code>var</code> where <code>let</code> would work.</p>
+
+<h3>Type Inference</h3>
+<p>Swift infers types at compile time — you don't always need to declare them:</p>
+<pre><code>let score = 95               // inferred as Int
+let pi = 3.14159             // inferred as Double
+let greeting = "Hello"       // inferred as String
+let isActive: Bool = true    // explicit — both styles work</code></pre>
+
+<h3><code>struct</code> vs <code>class</code></h3>
+<p>This is one of the most important distinctions in Swift.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Feature</th><th><code>struct</code></th><th><code>class</code></th></tr></thead>
+<tbody>
+<tr><td>Type</td><td>Value type</td><td>Reference type</td></tr>
+<tr><td>Copying</td><td>Independent copy made</td><td>Shared reference</td></tr>
+<tr><td>Inheritance</td><td>❌ Not supported</td><td>✅ Supported</td></tr>
+<tr><td>Mutability</td><td>Methods must be <code>mutating</code></td><td>Methods can mutate freely</td></tr>
+<tr><td>Memory</td><td>Stack (usually)</td><td>Heap</td></tr>
+<tr><td>Default</td><td>✅ Use by default</td><td>Use when sharing/inheritance needed</td></tr>
+</tbody></table></div>
+
+<h4>Value type (struct) — copy on assignment</h4>
+<pre><code>struct Point {
+    var x: Int
+    var y: Int
+}
+
+var a = Point(x: 1, y: 2)
+var b = a       // b is an independent copy
+b.x = 99
+print(a.x)      // 1 — a is unchanged
+print(b.x)      // 99</code></pre>
+
+<h4>Reference type (class) — shared reference</h4>
+<pre><code>class Counter {
+    var count = 0
+}
+
+let c1 = Counter()
+let c2 = c1       // both point to the same object
+c2.count = 10
+print(c1.count)   // 10 — c1 is affected!</code></pre>
+
+<p><strong>When to use each:</strong></p>
+<ul>
+<li><strong><code>struct</code></strong> — Data models, UI state, anything that should be copied (default choice)</li>
+<li><strong><code>class</code></strong> — ViewModels (shared observable state), services, anything that needs identity or inheritance</li>
+</ul>
+
+<h3>Enums (Basic)</h3>
+<pre><code>enum Direction {
+    case north
+    case south
+    case east
+    case west
+}
+
+let heading = Direction.north
+
+// Shorthand when type is inferred
+var current: Direction = .east</code></pre>
+
+<hr/>
+
+<!-- 1.2 Optionals -->
+<h2>Module 1.2 — Optionals</h2>
+
+<h3>What is <code>nil</code> in Swift?</h3>
+<p>In Swift, only <code>Optional&lt;T&gt;</code> (written as <code>T?</code>) can be <code>nil</code>. The compiler <strong>enforces</strong> this at compile time — a <code>String</code> can <strong>never</strong> be <code>nil</code>. A <code>String?</code> might be. If you try to assign <code>nil</code> to a non-optional, you get a compiler error, not a runtime crash.</p>
+<pre><code>var username: String = "alice"     // can NEVER be nil
+var nickname: String? = nil        // CAN be nil
+
+username = nil      // ❌ Compiler error
+nickname = nil      // ✅ Fine</code></pre>
+
+<h3>Unwrapping Optionals</h3>
+
+<h4>Force unwrap (<code>!</code>) — dangerous</h4>
+<pre><code>let value: String? = "hello"
+print(value!)           // "hello" — works if value != nil
+// If value is nil → runtime crash</code></pre>
+<div class="callout callout-danger">Only use <code>!</code> when you are <strong>certain</strong> the value cannot be nil and a crash is the appropriate response to it being nil (e.g., a required resource that must exist).</div>
+
+<h4><code>if let</code> — safe unwrap</h4>
+<pre><code>let input: String? = getUserInput()
+
+if let text = input {
+    print("User typed: \(text)")   // text is String here, not String?
+} else {
+    print("No input provided")
+}</code></pre>
+
+<h4><code>guard let</code> — preferred for early return (keeps code un-nested)</h4>
+<pre><code>func processInput(_ input: String?) {
+    guard let text = input else {
+        print("No input — exiting early")
+        return
+    }
+    // text is String here for the rest of the function
+    print("Processing: \(text)")
+}</code></pre>
+
+<h4>Nil-coalescing (<code>??</code>) — provide a default</h4>
+<pre><code>let name: String? = nil
+let displayName = name ?? "Guest"   // "Guest"</code></pre>
+
+<h4>Optional chaining (<code>?.</code>) — safe navigation</h4>
+<pre><code>struct Address { var city: String }
+struct User { var address: Address? }
+
+let user: User? = getUser()
+let city = user?.address?.city      // String? — nil if any link is nil</code></pre>
+
+<h3>Common Mistake: Implicitly Unwrapped Optionals</h3>
+<pre><code>var label: UILabel!    // implicitly unwrapped — DO NOT use in new Swift code
+// Crashes if label is nil when accessed — legacy UIKit pattern only</code></pre>
+<div class="callout callout-warn"><strong>Avoid <code>!</code> declarations</strong> in new code. They exist in UIKit APIs for historical reasons. In SwiftUI projects, you rarely need them.</div>
+
+<hr/>
+
+<!-- 1.3 Enums with Associated Values -->
+<h2>Module 1.3 — Enums with Associated Values</h2>
+<p>Swift enums are <strong>algebraic data types</strong> — each case can carry different associated data.</p>
+<pre><code>enum NetworkState {
+    case idle
+    case loading
+    case loaded(user: User)    // carries a User value
+    case failed(error: Error)  // carries an Error value
+}</code></pre>
+<div class="callout callout-tip">Swift makes this a single, clean type — no inheritance or boilerplate required.</div>
+
+<h3>Exhaustive <code>switch</code></h3>
+<p>The compiler enforces that all cases are handled — no silent fall-through:</p>
+<pre><code>func handleState(_ state: NetworkState) {
+    switch state {
+    case .idle:
+        showEmptyView()
+    case .loading:
+        showSpinner()
+    case .loaded(let user):      // extract the associated value
+        showProfile(user)
+    case .failed(let error):
+        showErrorMessage(error.localizedDescription)
+    }
+    // If you remove one case → compiler error. No silent bugs.
+}</code></pre>
+
+<h3><code>Result&lt;Success, Failure&gt;</code></h3>
+<p>The standard library's built-in type for functions that either succeed or fail:</p>
+<pre><code>func fetchUser(id: String) -> Result&lt;User, NetworkError&gt; {
+    guard let user = database[id] else {
+        return .failure(.notFound)
+    }
+    return .success(user)
+}
+
+// Consuming it
+switch fetchUser(id: "123") {
+case .success(let user):
+    print("Found: \(user.name)")
+case .failure(let error):
+    print("Error: \(error)")
+}</code></pre>
+
+<h3><code>if case</code> / <code>guard case</code></h3>
+<p>Match a specific enum case without a full switch:</p>
+<pre><code>let state: NetworkState = .loaded(user: currentUser)
+
+if case .loaded(let user) = state {
+    showProfile(user)
+}
+
+guard case .loaded(let user) = state else { return }
+showProfile(user)</code></pre>
+
+<hr/>
+
+<!-- 1.4 Closures -->
+<h2>Module 1.4 — Closures and Higher-Order Functions</h2>
+<p>A closure is a self-contained block of code you can pass around and call later — a function you can treat as a value.</p>
+
+<h3>Closure Syntax Evolution</h3>
+<pre><code>// Long form — full type annotation
+let double: (Int) -> Int = { (n: Int) -> Int in
+    return n * 2
+}
+
+// Inferred types
+let double = { (n: Int) -> Int in return n * 2 }
+
+// Implicit return (single expression)
+let double = { (n: Int) -> Int in n * 2 }
+
+// Shorthand argument names
+let double: (Int) -> Int = { $0 * 2 }</code></pre>
+
+<h3>Trailing Closure Syntax</h3>
+<p>When a closure is the <strong>last argument</strong>, it can be moved outside the parentheses:</p>
+<pre><code>// Without trailing closure
+numbers.map({ $0 * 2 })
+
+// With trailing closure (preferred)
+numbers.map { $0 * 2 }
+
+// When there are other arguments
+UIView.animate(withDuration: 0.3) {
+    view.alpha = 0
+}</code></pre>
+
+<h3>Higher-Order Functions</h3>
+<pre><code>let numbers = [1, 2, 3, 4, 5]
+
+// map — transform each element
+let doubled = numbers.map { $0 * 2 }             // [2, 4, 6, 8, 10]
+
+// filter — keep elements matching predicate
+let evens = numbers.filter { $0 % 2 == 0 }       // [2, 4]
+
+// reduce — combine to single value
+let sum = numbers.reduce(0) { $0 + $1 }           // 15
+let sum2 = numbers.reduce(0, +)                   // 15 (operator shorthand)
+
+// compactMap — map + remove nils
+let strings = ["1", "two", "3"]
+let ints = strings.compactMap { Int($0) }         // [1, 3]
+
+// flatMap — flatten nested collections
+let nested = [[1, 2], [3, 4], [5]]
+let flat = nested.flatMap { $0 }                  // [1, 2, 3, 4, 5]
+
+// Chaining — multiple operations in sequence
+let result = numbers
+    .filter { $0 > 2 }
+    .map { $0 * 10 }
+    .reduce(0, +)                                 // 120</code></pre>
+
+<h3><code>@escaping</code> Closures</h3>
+<p>A closure <strong>escapes</strong> when it outlives the function call — stored in a property or called asynchronously:</p>
+<pre><code>class NetworkService {
+    var completion: (() -> Void)?   // stored property
+
+    func startRequest(completion: @escaping () -> Void) {
+        // Closure stored for later — must be @escaping
+        self.completion = completion
+    }
+}</code></pre>
+
+<h3>Retain Cycles with Closures</h3>
+<p>If a closure captures <code>self</code> and <code>self</code> holds the closure — neither can be deallocated:</p>
+<pre><code>class ViewModel {
+    var onUpdate: (() -> Void)?
+
+    func setup() {
+        // WRONG — retain cycle: ViewModel → closure → ViewModel
+        onUpdate = { self.reload() }
+
+        // CORRECT — [weak self] breaks the cycle
+        onUpdate = { [weak self] in
+            self?.reload()   // self is Optional here — use ?
+        }
+    }
+}</code></pre>
+<div class="callout callout-tip"><strong>Rule:</strong> Always use <code>[weak self]</code> in closures that are stored as properties or executed asynchronously. This is the most common source of memory leaks in iOS apps.</div>
+
+<hr/>
+
+<!-- 1.5 Protocols and Extensions -->
+<h2>Module 1.5 — Protocols and Extensions</h2>
+
+<h3>Protocols</h3>
+<p>A protocol defines a contract — a set of requirements that any conforming type must satisfy:</p>
+<pre><code>protocol Describable {
+    var description: String { get }
+    func describe() -> String
+}
+
+struct User: Describable {
+    var name: String
+    var description: String { "User: \(name)" }
+    func describe() -> String { "User named \(name)" }
+}</code></pre>
+
+<h3>Protocol Extensions — Default Implementations</h3>
+<pre><code>protocol Greetable {
+    var name: String { get }
+    func greet() -> String
+}
+
+// Default implementation — any conforming type gets this for free
+extension Greetable {
+    func greet() -> String {
+        return "Hello, \(name)!"
+    }
+}
+
+struct Employee: Greetable {
+    var name: String
+    // No need to implement greet() — inherits default
+}
+
+let e = Employee(name: "Alice")
+print(e.greet())   // "Hello, Alice!"</code></pre>
+<div class="callout callout-tip">Protocol extensions can add computed properties too — not just methods — giving you powerful default behavior without subclassing.</div>
+
+<h3>Standard Library Protocols (Compiler Synthesis)</h3>
+<p>For <code>struct</code> and <code>enum</code>, the compiler generates these automatically:</p>
+<pre><code>struct Point: Equatable, Hashable, Codable {
+    var x: Double
+    var y: Double
+    // Compiler generates: ==, hash(into:), encode(to:), init(from:)
+}
+
+let a = Point(x: 1, y: 2)
+let b = Point(x: 1, y: 2)
+print(a == b)           // true — Equatable
+var set: Set&lt;Point&gt; = [a, b]  // works — Hashable
+
+// Codable: encode to JSON
+let json = try JSONEncoder().encode(a)
+let decoded = try JSONDecoder().decode(Point.self, from: json)</code></pre>
+
+<h3>Codable with Custom Keys</h3>
+<pre><code>struct Repository: Codable {
+    let id: Int
+    let name: String
+    let starCount: Int
+
+    // Map JSON snake_case to Swift camelCase
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case starCount = "stargazers_count"
+    }
+}</code></pre>
+
+<hr/>
+
+<!-- 1.6 ARC -->
+<h2>Module 1.6 — ARC Memory Management</h2>
+
+<h3>How ARC Works</h3>
+<p>Swift uses <strong>Automatic Reference Counting (ARC)</strong> — the compiler inserts retain/release calls at compile time. Every time you create a new reference to an object, its reference count increments. Objects are freed <strong>immediately</strong> when their reference count hits zero — no background garbage collection, no unpredictable pauses. You must prevent retain cycles manually.</p>
+<pre><code>class Person {
+    let name: String
+    init(name: String) { self.name = name }
+    deinit { print("\(name) deallocated") }
+}
+
+var alice: Person? = Person(name: "Alice")  // count = 1
+var ref = alice                              // count = 2
+alice = nil                                  // count = 1 — NOT deallocated yet
+ref = nil                                    // count = 0 — deallocated now
+// prints: "Alice deallocated"</code></pre>
+
+<h3>Retain Cycles</h3>
+<p>A retain cycle prevents deallocation — two objects hold strong references to each other:</p>
+<pre><code>class Parent {
+    var child: Child?
+    deinit { print("Parent freed") }
+}
+
+class Child {
+    var parent: Parent?    // STRONG reference — creates cycle
+    deinit { print("Child freed") }
+}
+
+var p: Parent? = Parent()
+var c: Child? = Child()
+p?.child = c
+c?.parent = p      // cycle formed
+
+p = nil   // count still 1 (Child holds it) — NOT freed
+c = nil   // count still 1 (Parent holds it) — NOT freed
+// Neither deinit is called — MEMORY LEAK</code></pre>
+
+<h4>Fix with <code>weak</code></h4>
+<pre><code>class Child {
+    weak var parent: Parent?   // weak = does not increment count, zeroed when Parent freed
+}
+// Now: setting p = nil → Parent count = 0 → freed → Child's parent becomes nil → Child count = 0 → freed</code></pre>
+
+<h3><code>weak</code> vs <code>unowned</code></h3>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th><code>weak</code></th><th><code>unowned</code></th></tr></thead>
+<tbody>
+<tr><td>Type</td><td><code>Optional</code> (T?)</td><td>Non-optional</td></tr>
+<tr><td>If referenced object freed</td><td>Set to <code>nil</code> automatically</td><td>Crash (like force unwrap)</td></tr>
+<tr><td>Use when</td><td>Referenced object may outlive the reference holder</td><td>Referenced object will always outlive (rare)</td></tr>
+<tr><td>Default choice</td><td>✅ Safer</td><td>Only when you can guarantee lifetime</td></tr>
+</tbody></table></div>
+<pre><code>// weak — safe, always prefer in closures
+networkService.fetch { [weak self] result in
+    guard let self else { return }
+    self.updateUI(result)
+}
+
+// unowned — only when self is guaranteed alive for closure lifetime
+// (rare, advanced use)</code></pre>
+
+<hr/>
+
+<!-- 1.7 Swift Concurrency -->
+<h2>Module 1.7 — Swift Concurrency</h2>
+
+<h3><code>async</code> / <code>await</code></h3>
+<p>Marks a function as asynchronous. Must be called with <code>await</code>. Suspends the current function (without blocking a thread) until the result is ready.</p>
+<pre><code>// Declaring an async function
+func fetchUser(id: String) async throws -> User {
+    let url = URL(string: "https://api.example.com/users/\(id)")!
+    let (data, _) = try await URLSession.shared.data(from: url)
+    return try JSONDecoder().decode(User.self, from: data)
+}
+
+// Calling it
+Task {
+    do {
+        let user = try await fetchUser(id: "123")
+        print(user.name)
+    } catch {
+        print("Error: \(error)")
+    }
+}</code></pre>
+
+<h3><code>async let</code> — Parallel Execution</h3>
+<pre><code>func loadDashboard() async throws -> Dashboard {
+    // These start immediately, in parallel
+    async let user = fetchUser()
+    async let stats = fetchStats()
+    async let feed = fetchFeed()
+
+    // All three are awaited here — total time = max(user, stats, feed) not sum
+    return try await Dashboard(user: user, stats: stats, feed: feed)
+}</code></pre>
+
+<h3><code>actor</code> — Thread-Safe State</h3>
+<p>An <code>actor</code> serializes access to its internal state — no need for locks:</p>
+<pre><code>actor RequestCache {
+    private var cache: [String: Data] = [:]
+
+    func get(key: String) -> Data? {
+        return cache[key]
+    }
+
+    func set(key: String, value: Data) {
+        cache[key] = value
+    }
+}
+
+// Accessing actor from outside requires await
+let cache = RequestCache()
+await cache.set(key: "user", value: data)
+let cached = await cache.get(key: "user")</code></pre>
+
+<div class="callout callout-tip">Actors make thread safety a compiler guarantee, not a convention — the compiler prevents concurrent access, so you don't need locks.</div>
+
+<h3><code>@MainActor</code></h3>
+<p>All SwiftUI view updates must happen on the main thread. <code>@MainActor</code> enforces this at compile time:</p>
+<pre><code>@MainActor
+class SearchViewModel: ObservableObject {
+    @Published var results: [Repository] = []
+
+    func search(query: String) async {
+        // This whole function runs on the main actor
+        let data = try? await networkService.fetch(query)
+        results = data ?? []   // Safe — on main thread
+    }
+}</code></pre>
+<div class="callout callout-tip">If you call <code>@MainActor</code> code from a background task, the compiler tells you — treat these as errors, not warnings.</div>
+
+<hr/>
+
+
+<div class="bottom-nav">
+  <a href="phase0.html" class="btn btn-outline">← Phase 0 — Environment Setup</a>
+  <a href="phase2.html" class="btn">Phase 2 — Xcode and the iOS Toolchain →</a>
+</div>
+
+<footer class="site-footer">iOS Swift Training — Phase 1 of 7</footer>
+</main>
+
+</div><!-- /main -->
+
+<script src="../js/app.js"></script>
+</body>
+</html>
