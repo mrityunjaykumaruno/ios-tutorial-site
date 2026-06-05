@@ -73,7 +73,7 @@
     const continueLink = document.getElementById('continue-link');
     if (continueLink && visited.length) {
       const last = Math.max(...visited);
-      const next = Math.min(last + 1, 7);
+      const next = Math.min(last + 1, 8);
       const target = visited.includes(next) ? last : next;
       continueLink.href = `phases/phase${target}.html`;
       continueLink.style.display = 'inline-flex';
